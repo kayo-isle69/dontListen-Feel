@@ -22,8 +22,9 @@ class Converters {
         PlaylistEntity::class,
         PlaylistTrackCrossRef::class,
         ListeningHistoryEntity::class,
+        LyricsEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -31,6 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun historyDao(): HistoryDao
+    abstract fun lyricsDao(): LyricsDao
 
     companion object {
         private const val DB_NAME = "dont_listen_u_feel.db"

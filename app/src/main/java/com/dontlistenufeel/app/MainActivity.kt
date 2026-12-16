@@ -38,6 +38,7 @@ import androidx.navigation.compose.rememberNavController
 import com.dontlistenufeel.app.data.local.PlaylistSummary
 import com.dontlistenufeel.app.data.prefs.UserPreferences
 import com.dontlistenufeel.app.di.AppContainer
+import com.dontlistenufeel.app.ui.components.LyricsSheet
 import com.dontlistenufeel.app.ui.components.MiniPlayerBar
 import com.dontlistenufeel.app.ui.components.NowPlayingSheet
 import com.dontlistenufeel.app.ui.components.OfflineStatusPill
@@ -49,7 +50,9 @@ import com.dontlistenufeel.app.ui.screens.SearchScreen
 import com.dontlistenufeel.app.ui.screens.SettingsScreen
 import com.dontlistenufeel.app.ui.screens.SpotifyImportSheet
 import com.dontlistenufeel.app.ui.theme.DontListenTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,8 +96,49 @@ private fun DontListenRoot(container: AppContainer) {
     val currentRoute = backStackEntry?.destination?.route
 
     var showNowPlayingSheet by remember { mutableStateOf(false) }
+    var showLyricsSheet by remember { mutableStateOf(false) }
     var showSpotifyImportSheet by remember { mutableStateOf(false) }
     var openedPlaylist by remember { mutableStateOf<PlaylistSummary?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val jsonText = container.backupManager.exportToJson()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(jsonText) }
+                        ?: error("Could not write backup file")
+                }
+            }.onSuccess {
+                snackbarHostState.showSnackbar("Backup exported successfully.")
+            }.onFailure { err ->
+                snackbarHostState.showSnackbar("Export failed: ${err.localizedMessage ?: "unknown error"}")
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val jsonText = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: error("Could not read backup file")
+                }
+                container.backupManager.restoreFromJson(jsonText)
+            }.onSuccess { summary ->
+                snackbarHostState.showSnackbar(
+                    "Restored ${summary.playlistsRestored} playlists & ${summary.tracksRestored} tracks."
+                )
+            }.onFailure { err ->
+                snackbarHostState.showSnackbar("Restore failed: ${err.localizedMessage ?: "invalid JSON"}")
+            }
+        }
+    }
 
     LaunchedEffect(downloadManager) {
         downloadManager.messages.collect { message ->
@@ -233,6 +277,8 @@ private fun DontListenRoot(container: AppContainer) {
                                 localScanner.scanDeviceAudio()
                             }
                         },
+                        onExportBackup = { exportBackupLauncher.launch("dont-listen-u-feel-backup.json") },
+                        onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
                         onThemeModeChange = { mode ->
                             scope.launch { container.preferencesRepository.setThemeMode(mode) }
                         },
@@ -287,7 +333,20 @@ private fun DontListenRoot(container: AppContainer) {
                     val current = playbackState.currentTrack ?: return@NowPlayingSheet
                     scope.launch { downloadManager.downloadTrack(current) }
                 },
+                onLyricsClick = { showLyricsSheet = true },
             )
+        }
+
+        if (showLyricsSheet) {
+            playbackState.currentTrack?.let { current ->
+                LyricsSheet(
+                    track = current,
+                    positionMs = playbackState.positionMs,
+                    lyricsRepository = container.lyricsRepository,
+                    onSeekToMs = { ms -> playback.seekToMs(ms) },
+                    onDismiss = { showLyricsSheet = false },
+                )
+            }
         }
 
         if (showSpotifyImportSheet) {

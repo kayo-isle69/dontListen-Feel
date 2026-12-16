@@ -1,6 +1,7 @@
 package com.dontlistenufeel.app.di
 
 import android.content.Context
+import com.dontlistenufeel.app.data.backup.BackupManager
 import com.dontlistenufeel.app.data.cache.TempCacheManager
 import com.dontlistenufeel.app.data.download.DownloadManager
 import com.dontlistenufeel.app.data.importer.SpotifyPlaylistImporter
@@ -9,8 +10,10 @@ import com.dontlistenufeel.app.data.local.AppDatabase
 import com.dontlistenufeel.app.data.local.LocalMusicScanner
 import com.dontlistenufeel.app.data.prefs.UserPreferencesRepository
 import com.dontlistenufeel.app.data.remote.InnerTubeClient
+import com.dontlistenufeel.app.data.remote.LrclibClient
 import com.dontlistenufeel.app.data.remote.NewPipeFallbackResolver
 import com.dontlistenufeel.app.data.remote.StreamResolver
+import com.dontlistenufeel.app.data.repository.LyricsRepository
 import com.dontlistenufeel.app.data.repository.MusicRepository
 import com.dontlistenufeel.app.player.AudioEffectsController
 import com.dontlistenufeel.app.player.ConnectivityMonitor
@@ -25,6 +28,7 @@ class AppContainer(context: Context) {
     val trackDao by lazy { database.trackDao() }
     val playlistDao by lazy { database.playlistDao() }
     val historyDao by lazy { database.historyDao() }
+    val lyricsDao by lazy { database.lyricsDao() }
 
     val preferencesRepository: UserPreferencesRepository by lazy {
         UserPreferencesRepository(appContext)
@@ -97,6 +101,26 @@ class AppContainer(context: Context) {
         SpotifyPlaylistImporter(
             parser = spotifyPlaylistParser,
             repository = musicRepository,
+        )
+    }
+
+    val lrclibClient: LrclibClient by lazy {
+        LrclibClient(okHttpClient)
+    }
+
+    val lyricsRepository: LyricsRepository by lazy {
+        LyricsRepository(
+            lyricsDao = lyricsDao,
+            lrclibClient = lrclibClient,
+        )
+    }
+
+    val backupManager: BackupManager by lazy {
+        BackupManager(
+            trackDao = trackDao,
+            playlistDao = playlistDao,
+            historyDao = historyDao,
+            preferencesRepository = preferencesRepository,
         )
     }
 

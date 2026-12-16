@@ -24,6 +24,6 @@ Work is executed **one phase at a time**, with verification, review, and a clean
   - Track ID: `phase-5-spotify-import`
   - Goal: Public Spotify playlist URL parser + CSV/Exportify file importer, YouTube Music track matcher (title + artist + duration scoring), import progress & manual single-track re-match UI, native playlist creation, and one-tap Download All.
 
-- [ ] **Phase 6: Synced Live Lyrics (LRCLIB), Local JSON Backup/Restore & Release Polish**
+- [x] **Phase 6: Synced Live Lyrics (LRCLIB), Local JSON Backup/Restore & Release Polish**
   - Track ID: `phase-6-lyrics-backup-polish`
   - Goal: LRCLIB synced lyrics client with local caching and scrolling lyrics view, local JSON backup & restore for playlists/history/settings, README documentation, and final CodeRabbit + Ponytail quality review pass.

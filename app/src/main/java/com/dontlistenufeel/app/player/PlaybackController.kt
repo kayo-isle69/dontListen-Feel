@@ -217,9 +217,14 @@ class PlaybackController(
         val duration = exoPlayer.duration.takeIf { it > 0L } ?: _uiState.value.durationMs
         if (duration > 0L) {
             val targetMs = (duration * fraction.coerceIn(0f, 1f)).toLong()
-            exoPlayer.seekTo(targetMs)
-            _uiState.update { it.copy(positionMs = targetMs) }
+            seekToMs(targetMs)
         }
+    }
+
+    fun seekToMs(positionMs: Long) {
+        val safe = positionMs.coerceAtLeast(0L)
+        exoPlayer.seekTo(safe)
+        _uiState.update { it.copy(positionMs = safe) }
     }
 
     fun skipToNext(userInitiated: Boolean = true) {
