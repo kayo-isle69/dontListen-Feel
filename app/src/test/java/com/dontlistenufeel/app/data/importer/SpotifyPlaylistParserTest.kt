@@ -57,11 +57,11 @@ class SpotifyPlaylistParserTest {
 
     @Test
     fun `parseCsv handles Exportify quoted commas and escaped quotes`() {
-        val csv = """
-            Track URI,Track Name,Artist Name(s),Album Name,Duration (ms)
-            spotify:track:1,"Blinding Lights","The Weeknd","After Hours",200040
-            spotify:track:2,"Hello, ""World""","Artist A, Artist B","Single",185000
-        """.trimIndent()
+        val csv = listOf(
+            "Track URI,Track Name,Artist Name(s),Album Name,Duration (ms)",
+            "spotify:track:1,\"Blinding Lights\",\"The Weeknd\",\"After Hours\",200040",
+            "spotify:track:2,\"Hello, \"\"World\"\"\",\"Artist A, Artist B\",\"Single\",185000",
+        ).joinToString("\n")
 
         val parsed = parser.parseCsv(csv, defaultName = "liked_songs.csv")
         assertEquals("liked_songs", parsed.name)
