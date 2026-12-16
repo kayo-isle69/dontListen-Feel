@@ -4,7 +4,7 @@ Work is executed **one phase at a time**, with verification, review, and a clean
 
 ---
 
-- [ ] **Phase 1: Android Project Scaffold, Material You Shell & GitHub Actions CI**
+- [x] **Phase 1: Android Project Scaffold, Material You Shell & GitHub Actions CI**
   - Track ID: `phase-1-scaffold-ci`
   - Goal: Complete Gradle Kotlin DSL Android app scaffold (`com.dontlistenufeel.app`, `minSdk 26`, `targetSdk 35`), Material 3 Expressive / Material You Dynamic Color theme (Light & Dark), navigation shell (Home, Search, Library, Settings, MiniPlayer & Now Playing sheet), Room + DataStore foundation, and GitHub Actions CI APK workflow.
 

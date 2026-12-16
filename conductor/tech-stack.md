@@ -1,7 +1,7 @@
 # Technology Stack — don't listen u Feel
 
 ## Platform & Distribution
-- **Target Platform:** Android (`minSdk = 26` / Android 8.0+, `compileSdk = 35`, `targetSdk = 35`)
+- **Target Platform:** Android (`minSdk = 26` / Android 8.0+, `compileSdk = 36`, `targetSdk = 35`)
 - **Application ID:** `com.dontlistenufeel.app`
 - **License:** GNU General Public License v3.0 (`GPL-3.0`)
 - **CI / Build Pipeline:** GitHub Actions (`ubuntu-latest`, JDK 21) building debug/release APKs and executing JVM unit tests automatically on push & release tags.
