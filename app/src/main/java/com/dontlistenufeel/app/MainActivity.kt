@@ -1,9 +1,14 @@
 package com.dontlistenufeel.app
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -11,14 +16,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -51,8 +61,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun DontListenRoot(container: AppContainer) {
+    val context = LocalContext.current
     val repository = container.musicRepository
     val playback = container.playbackController
+    val downloadManager = container.downloadManager
+    val localScanner = container.localMusicScanner
+
     val prefs by container.preferencesRepository.preferences
         .collectAsStateWithLifecycle(initialValue = UserPreferences())
     val allTracks by repository.observeAllTracks()
@@ -66,13 +80,55 @@ private fun DontListenRoot(container: AppContainer) {
     val isOnline by container.connectivityMonitor.isOnline.collectAsStateWithLifecycle()
     val tempCacheUsedBytes by container.tempCacheManager.observeTotalTempBytes()
         .collectAsStateWithLifecycle(initialValue = 0L)
+    val downloadProgress by downloadManager.progress.collectAsStateWithLifecycle()
+    val localScanSummary by localScanner.scanSummary.collectAsStateWithLifecycle()
 
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
     var showNowPlayingSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(downloadManager) {
+        downloadManager.messages.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            scope.launch {
+                val summary = localScanner.scanDeviceAudio()
+                snackbarHostState.showSnackbar("Found ${summary.scannedCount} local songs on your phone.")
+            }
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar("Audio permission is needed to scan your local phone music.")
+            }
+        }
+    }
+
+    fun requestScanLocalMusic() {
+        val hasPerm = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+        if (hasPerm) {
+            scope.launch {
+                val summary = localScanner.scanDeviceAudio()
+                snackbarHostState.showSnackbar("Found ${summary.scannedCount} local songs on your phone.")
+            }
+        } else {
+            permissionLauncher.launch(audioPermission)
+        }
+    }
 
     val offlineReadyCount = remember(allTracks) { allTracks.count { it.isPlayableOffline } }
 
@@ -82,6 +138,7 @@ private fun DontListenRoot(container: AppContainer) {
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 Column {
                     OfflineStatusPill(
@@ -134,13 +191,18 @@ private fun DontListenRoot(container: AppContainer) {
                     SearchScreen(
                         repository = repository,
                         onTrackClick = { track -> playback.playTrack(track) },
+                        onDownloadTrack = { track -> scope.launch { downloadManager.downloadTrack(track) } },
                     )
                 }
                 composable(Destination.LIBRARY.route) {
                     LibraryScreen(
                         tracks = allTracks,
                         playlists = playlists,
+                        downloadProgress = downloadProgress,
+                        localScanSummary = localScanSummary,
                         onTrackClick = { track -> playback.playTrack(track, allTracks) },
+                        onDownloadTrack = { track -> scope.launch { downloadManager.downloadTrack(track) } },
+                        onScanLocalMusic = { requestScanLocalMusic() },
                         onCreatePlaylist = { name ->
                             scope.launch { repository.createPlaylist(name) }
                         },
@@ -150,8 +212,19 @@ private fun DontListenRoot(container: AppContainer) {
                     SettingsScreen(
                         prefs = prefs,
                         tempCacheUsedBytes = tempCacheUsedBytes,
+                        discoveredLocalFolders = localScanSummary.discoveredFolders,
                         onClearTempCache = {
-                            scope.launch { container.tempCacheManager.clearAllTemp() }
+                            scope.launch {
+                                container.tempCacheManager.clearAllTemp()
+                                snackbarHostState.showSnackbar("Temp cache cleared.")
+                            }
+                        },
+                        onScanLocalMusic = { requestScanLocalMusic() },
+                        onToggleExcludedFolder = { folder ->
+                            scope.launch {
+                                container.preferencesRepository.toggleExcludedLocalFolder(folder)
+                                localScanner.scanDeviceAudio()
+                            }
                         },
                         onThemeModeChange = { mode ->
                             scope.launch { container.preferencesRepository.setThemeMode(mode) }
@@ -172,7 +245,10 @@ private fun DontListenRoot(container: AppContainer) {
                             scope.launch { container.preferencesRepository.setIncludeLocalInOfflineShuffle(enabled) }
                         },
                         onExcludeShortClipsChange = { enabled ->
-                            scope.launch { container.preferencesRepository.setExcludeShortLocalClips(enabled) }
+                            scope.launch {
+                                container.preferencesRepository.setExcludeShortLocalClips(enabled)
+                                localScanner.scanDeviceAudio()
+                            }
                         },
                     )
                 }
@@ -200,6 +276,10 @@ private fun DontListenRoot(container: AppContainer) {
                 onEqBandChange = { band, level -> playback.audioEffectsController.setBandLevel(band, level) },
                 onEqPresetSelect = { idx -> playback.audioEffectsController.applyPreset(idx) },
                 onBassBoostChange = { strength -> playback.audioEffectsController.setBassBoost(strength) },
+                onDownloadClick = {
+                    val current = playbackState.currentTrack ?: return@NowPlayingSheet
+                    scope.launch { downloadManager.downloadTrack(current) }
+                },
             )
         }
     }

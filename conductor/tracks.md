@@ -16,7 +16,7 @@ Work is executed **one phase at a time**, with verification, review, and a clean
   - Track ID: `phase-3-audio-temp-cache-offline`
   - Goal: Media3 `MediaSessionService` background player, full queue management (Play Next, Add to Queue, drag-to-reorder, repeat/shuffle), sleep timer, playback speed, Equalizer & bass boost, eager full-track LRU temp cache (~3s trigger, configurable 500 MB–2 GB cap, clear-on-exit toggle), and Seamless Offline Flow auto-shuffle with subtle offline pill.
 
-- [ ] **Phase 4: Instant Promote-to-Download (`Music/DontListenUFeel/`) & Unified Local Phone Music**
+- [x] **Phase 4: Instant Promote-to-Download (`Music/DontListenUFeel/`) & Unified Local Phone Music**
   - Track ID: `phase-4-downloads-local-music`
   - Goal: Instant zero-network promotion from temp cache to public `Music/DontListenUFeel/` (`.m4a`/`.opus` with embedded metadata + cover art via `MediaStore`), unified download manager for uncached tracks/playlists, Android `MediaStore` local audio scanner with auto-deduplication and smart filtering (<30s clips & voice notes excluded + folder filters), and full Library UI with filter pills.
 

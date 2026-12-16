@@ -19,6 +19,7 @@ data class UserPreferences(
     val includeLocalInOfflineShuffle: Boolean = true,
     val excludeShortLocalClips: Boolean = true,
     val minLocalDurationSec: Int = DEFAULT_MIN_LOCAL_DURATION_SEC,
+    val excludedLocalFolders: Set<String> = emptySet(),
 ) {
     val tempCacheCapBytes: Long
         get() = clampTempCacheMb(tempCacheCapMb).toLong() * 1024L * 1024L

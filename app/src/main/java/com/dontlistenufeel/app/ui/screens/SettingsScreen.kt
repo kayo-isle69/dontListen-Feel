@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -38,7 +41,12 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     prefs: UserPreferences,
     tempCacheUsedBytes: Long = 0L,
+    discoveredLocalFolders: List<String> = emptyList(),
     onClearTempCache: () -> Unit = {},
+    onScanLocalMusic: () -> Unit = {},
+    onToggleExcludedFolder: (String) -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit,
     onAmoledBlackChange: (Boolean) -> Unit,
     onTempCacheCapMbChange: (Int) -> Unit,
@@ -169,6 +177,48 @@ fun SettingsScreen(
                         checked = prefs.excludeShortLocalClips,
                         onCheckedChange = onExcludeShortClipsChange,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    FilledTonalButton(onClick = onScanLocalMusic) {
+                        Text("Rescan Phone Audio")
+                    }
+                    if (discoveredLocalFolders.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "Tap a folder to exclude/include it in Library:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(discoveredLocalFolders) { folder ->
+                                val isExcluded = folder in prefs.excludedLocalFolders
+                                FilterChip(
+                                    selected = !isExcluded,
+                                    onClick = { onToggleExcludedFolder(folder) },
+                                    label = { Text(if (isExcluded) "$folder (Hidden)" else folder) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Backup & Restore (JSON)", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Export or restore your playlists, listening history, and settings locally.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilledTonalButton(onClick = onExportBackup) { Text("Export JSON") }
+                        FilledTonalButton(onClick = onImportBackup) { Text("Restore JSON") }
+                    }
                 }
             }
         }

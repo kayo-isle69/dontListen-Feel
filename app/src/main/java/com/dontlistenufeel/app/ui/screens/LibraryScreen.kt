@@ -10,19 +10,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dontlistenufeel.app.data.download.DownloadProgressState
+import com.dontlistenufeel.app.data.local.LocalScanSummary
 import com.dontlistenufeel.app.data.local.PlaylistSummary
 import com.dontlistenufeel.app.data.local.TrackEntity
 import com.dontlistenufeel.app.data.local.TrackSource
@@ -54,8 +64,14 @@ private enum class LibraryFilter(val label: String) {
 fun LibraryScreen(
     tracks: List<TrackEntity>,
     playlists: List<PlaylistSummary>,
+    downloadProgress: DownloadProgressState,
+    localScanSummary: LocalScanSummary,
     onTrackClick: (TrackEntity) -> Unit,
+    onDownloadTrack: (TrackEntity) -> Unit,
+    onScanLocalMusic: () -> Unit,
     onCreatePlaylist: (String) -> Unit,
+    onOpenSpotifyImport: () -> Unit = {},
+    onOpenPlaylist: (PlaylistSummary) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var selectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
@@ -85,8 +101,20 @@ fun LibraryScreen(
                     text = "Library",
                     style = MaterialTheme.typography.headlineLarge,
                 )
-                FilledTonalIconButton(onClick = { showCreatePlaylistDialog = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "New playlist")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalIconButton(
+                        onClick = onScanLocalMusic,
+                        enabled = !localScanSummary.isScanning,
+                    ) {
+                        if (localScanSummary.isScanning) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = "Scan phone music")
+                        }
+                    }
+                    FilledTonalIconButton(onClick = { showCreatePlaylistDialog = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = "New playlist")
+                    }
                 }
             }
         }
@@ -105,6 +133,7 @@ fun LibraryScreen(
 
         item {
             ElevatedCard(
+                onClick = onOpenSpotifyImport,
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.elevatedCardColors(
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -129,7 +158,7 @@ fun LibraryScreen(
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
                         Text(
-                            text = "Paste a public playlist URL or import CSV/Exportify (Phase 5)",
+                            text = "Paste a public Spotify playlist URL or import CSV/Exportify & batch-download",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
                         )
@@ -146,7 +175,7 @@ fun LibraryScreen(
                             Text("No playlists yet", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Tap + to create a playlist that mixes online, downloaded, and local phone music.",
+                                text = "Tap + to create a playlist or import one from Spotify above.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -155,7 +184,10 @@ fun LibraryScreen(
                 }
             } else {
                 items(playlists, key = { it.id }) { playlist ->
-                    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    ElevatedCard(
+                        onClick = { onOpenPlaylist(playlist) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         ListItem(
                             leadingContent = {
                                 Icon(Icons.Rounded.QueueMusic, contentDescription = null)
@@ -179,17 +211,30 @@ fun LibraryScreen(
                             text = "No ${selectedFilter.label.lowercase()} tracks yet",
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Downloaded tracks save to Music/DontListenUFeel/, temp-cached tracks populate automatically while streaming, and local phone audio scans via MediaStore in Phase 4.",
+                            text = if (selectedFilter == LibraryFilter.ON_DEVICE) {
+                                "Scan your phone's local audio (MP3, FLAC, M4A, OGG) — short clips & voice notes are filtered out automatically."
+                            } else {
+                                "Stream any song to auto-cache it in temp, tap Download for instant zero-network save to Music/DontListenUFeel/, or scan local phone music."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (selectedFilter == LibraryFilter.ON_DEVICE || selectedFilter == LibraryFilter.ALL) {
+                            Spacer(Modifier.height(12.dp))
+                            FilledTonalButton(onClick = onScanLocalMusic) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Scan Phone Music")
+                            }
+                        }
                     }
                 }
             }
         } else {
             items(filteredTracks, key = { it.id }) { track ->
+                val isDownloading = track.id in downloadProgress.activeTrackIds
                 ElevatedCard(
                     onClick = { onTrackClick(track) },
                     modifier = Modifier.fillMaxWidth(),
@@ -207,24 +252,44 @@ fun LibraryScreen(
                             Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },
                         supportingContent = {
+                            val tag = when {
+                                track.isDownloaded -> "Saved"
+                                track.canPromoteFromTemp -> "In Temp · Instant Save"
+                                track.source == TrackSource.LOCAL_DEVICE -> "On Device"
+                                else -> "Online"
+                            }
                             Text(
-                                "${track.artist} · ${track.formattedDuration()}",
+                                "${track.artist} · ${track.formattedDuration()} · $tag",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
                         trailingContent = {
-                            val label = when {
-                                track.isDownloaded -> "Saved"
-                                track.canPromoteFromTemp -> "Temp · Tap to Save"
-                                track.source == TrackSource.LOCAL_DEVICE -> "On Device"
-                                else -> "Online"
+                            when {
+                                track.source == TrackSource.LOCAL_DEVICE -> Unit
+                                isDownloading -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                                track.isDownloaded -> {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DownloadDone,
+                                        contentDescription = "Saved",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                else -> {
+                                    IconButton(onClick = { onDownloadTrack(track) }) {
+                                        Icon(
+                                            imageVector = if (track.canPromoteFromTemp) Icons.Rounded.Bolt else Icons.Rounded.Download,
+                                            contentDescription = if (track.canPromoteFromTemp) "Instant Save from Temp" else "Download",
+                                            tint = if (track.canPromoteFromTemp) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
                         },
                     )
                 }

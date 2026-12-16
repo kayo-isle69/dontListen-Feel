@@ -2,7 +2,9 @@ package com.dontlistenufeel.app.di
 
 import android.content.Context
 import com.dontlistenufeel.app.data.cache.TempCacheManager
+import com.dontlistenufeel.app.data.download.DownloadManager
 import com.dontlistenufeel.app.data.local.AppDatabase
+import com.dontlistenufeel.app.data.local.LocalMusicScanner
 import com.dontlistenufeel.app.data.prefs.UserPreferencesRepository
 import com.dontlistenufeel.app.data.remote.InnerTubeClient
 import com.dontlistenufeel.app.data.remote.NewPipeFallbackResolver
@@ -63,6 +65,23 @@ class AppContainer(context: Context) {
         TempCacheManager(
             context = appContext,
             okHttpClient = okHttpClient,
+            trackDao = trackDao,
+            preferencesRepository = preferencesRepository,
+        )
+    }
+
+    val downloadManager: DownloadManager by lazy {
+        DownloadManager(
+            context = appContext,
+            trackDao = trackDao,
+            tempCacheManager = tempCacheManager,
+            streamResolver = streamResolver,
+        )
+    }
+
+    val localMusicScanner: LocalMusicScanner by lazy {
+        LocalMusicScanner(
+            context = appContext,
             trackDao = trackDao,
             preferencesRepository = preferencesRepository,
         )

@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -55,6 +56,7 @@ private enum class SearchScope(val label: String) {
 fun SearchScreen(
     repository: MusicRepository,
     onTrackClick: (TrackEntity) -> Unit,
+    onDownloadTrack: (TrackEntity) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -216,6 +218,11 @@ fun SearchScreen(
                                         if (track.durationMs > 0L) append(" · ${track.formattedDuration()}")
                                     }
                                     Text(meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                trailingContent = {
+                                    IconButton(onClick = { onDownloadTrack(track) }) {
+                                        Icon(Icons.Rounded.Download, contentDescription = "Download")
+                                    }
                                 },
                             )
                         }

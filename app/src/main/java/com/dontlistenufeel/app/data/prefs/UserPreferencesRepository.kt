@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -38,6 +39,7 @@ class UserPreferencesRepository(context: Context) {
                 minLocalDurationSec = UserPreferences.clampMinLocalDurationSec(
                     prefs[KEY_MIN_LOCAL_DURATION_SEC] ?: UserPreferences.DEFAULT_MIN_LOCAL_DURATION_SEC
                 ),
+                excludedLocalFolders = prefs[KEY_EXCLUDED_LOCAL_FOLDERS] ?: emptySet(),
             )
         }
 
@@ -65,6 +67,15 @@ class UserPreferencesRepository(context: Context) {
         dataStore.edit { it[KEY_EXCLUDE_SHORT_CLIPS] = enabled }
     }
 
+    suspend fun toggleExcludedLocalFolder(folderName: String) {
+        val cleaned = folderName.trim()
+        if (cleaned.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_EXCLUDED_LOCAL_FOLDERS] ?: emptySet()
+            prefs[KEY_EXCLUDED_LOCAL_FOLDERS] = if (cleaned in current) current - cleaned else current + cleaned
+        }
+    }
+
     companion object {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_AMOLED_BLACK = booleanPreferencesKey("amoled_black")
@@ -73,5 +84,6 @@ class UserPreferencesRepository(context: Context) {
         private val KEY_INCLUDE_LOCAL_OFFLINE = booleanPreferencesKey("include_local_offline")
         private val KEY_EXCLUDE_SHORT_CLIPS = booleanPreferencesKey("exclude_short_clips")
         private val KEY_MIN_LOCAL_DURATION_SEC = intPreferencesKey("min_local_duration_sec")
+        private val KEY_EXCLUDED_LOCAL_FOLDERS = stringSetPreferencesKey("excluded_local_folders")
     }
 }

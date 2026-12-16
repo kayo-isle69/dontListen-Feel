@@ -76,6 +76,25 @@ interface TrackDao {
     @Query("SELECT COALESCE(SUM(tempCacheBytes), 0) FROM tracks WHERE isTempCached = 1")
     fun observeTotalTempBytes(): Flow<Long>
 
+    @Query(
+        """
+        UPDATE tracks
+        SET isDownloaded = 1, downloadedUri = :downloadedUri,
+            isTempCached = 0, tempCachePath = NULL, tempCacheBytes = 0
+        WHERE id = :id
+        """
+    )
+    suspend fun markDownloadedAndClearTemp(id: String, downloadedUri: String)
+
+    @Query("SELECT downloadedUri FROM tracks WHERE isDownloaded = 1 AND downloadedUri IS NOT NULL")
+    suspend fun getAllDownloadedUris(): List<String>
+
+    @Query("SELECT id FROM tracks WHERE source = :source")
+    suspend fun getTrackIdsBySource(source: TrackSource): List<String>
+
+    @Query("DELETE FROM tracks WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
+
     @Upsert
     suspend fun upsert(track: TrackEntity)
 
