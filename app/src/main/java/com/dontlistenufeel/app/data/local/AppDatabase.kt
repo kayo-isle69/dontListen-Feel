@@ -17,13 +17,20 @@ class Converters {
 }
 
 @Database(
-    entities = [TrackEntity::class],
-    version = 1,
+    entities = [
+        TrackEntity::class,
+        PlaylistEntity::class,
+        PlaylistTrackCrossRef::class,
+        ListeningHistoryEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
+    abstract fun playlistDao(): PlaylistDao
+    abstract fun historyDao(): HistoryDao
 
     companion object {
         private const val DB_NAME = "dont_listen_u_feel.db"

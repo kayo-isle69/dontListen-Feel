@@ -22,8 +22,26 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT :limit")
     fun observeRecentlyPlayed(limit: Int = 20): Flow<List<TrackEntity>>
 
+    @Query(
+        """
+        SELECT * FROM tracks
+        WHERE title LIKE '%' || :query || '%' ESCAPE '\'
+           OR artist LIKE '%' || :query || '%' ESCAPE '\'
+           OR COALESCE(album, '') LIKE '%' || :query || '%' ESCAPE '\'
+        ORDER BY COALESCE(lastPlayedAt, addedAt) DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchLocal(query: String, limit: Int = 50): List<TrackEntity>
+
     @Query("SELECT * FROM tracks WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): TrackEntity?
+
+    @Query("SELECT * FROM tracks")
+    suspend fun getAllSnapshot(): List<TrackEntity>
+
+    @Query("UPDATE tracks SET lastPlayedAt = :playedAt WHERE id = :id")
+    suspend fun markPlayed(id: String, playedAt: Long)
 
     @Upsert
     suspend fun upsert(track: TrackEntity)

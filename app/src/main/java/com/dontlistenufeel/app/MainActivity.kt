@@ -25,6 +25,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.dontlistenufeel.app.data.local.TrackEntity
 import com.dontlistenufeel.app.data.prefs.UserPreferences
 import com.dontlistenufeel.app.di.AppContainer
 import com.dontlistenufeel.app.ui.components.MiniPlayerBar
@@ -51,11 +52,14 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun DontListenRoot(container: AppContainer) {
+    val repository = container.musicRepository
     val prefs by container.preferencesRepository.preferences
         .collectAsStateWithLifecycle(initialValue = UserPreferences())
-    val allTracks by container.trackDao.observeAll()
+    val allTracks by repository.observeAllTracks()
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val recentTracks by container.trackDao.observeRecentlyPlayed()
+    val recentTracks by repository.observeRecentlyPlayed()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val playlists by repository.observePlaylistSummaries()
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     val scope = rememberCoroutineScope()
@@ -63,11 +67,23 @@ private fun DontListenRoot(container: AppContainer) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    // shortcut: UI-only playback state until Phase 3 wires Media3 MediaSessionService
+    // shortcut: UI-only playback preview until Phase 3 wires Media3 MediaSessionService + temp cache
     var nowPlaying by remember { mutableStateOf(NowPlayingUiState()) }
     var showNowPlayingSheet by remember { mutableStateOf(false) }
 
     val offlineReadyCount = remember(allTracks) { allTracks.count { it.isPlayableOffline } }
+
+    fun selectTrack(track: TrackEntity, badgeOverride: String? = null) {
+        nowPlaying = NowPlayingUiState(
+            title = track.title,
+            artist = track.artist,
+            artworkUrl = track.artworkUrl,
+            isPlaying = true,
+            statusBadge = badgeOverride ?: if (track.isPlayableOffline) "Offline Ready" else "Streaming",
+            durationLabel = track.formattedDuration(),
+        )
+        scope.launch { repository.recordPlay(track) }
+    }
 
     DontListenTheme(
         themeMode = prefs.themeMode,
@@ -111,43 +127,30 @@ private fun DontListenRoot(container: AppContainer) {
             ) {
                 composable(Destination.HOME.route) {
                     HomeScreen(
+                        repository = repository,
                         recentTracks = recentTracks,
                         offlineReadyCount = offlineReadyCount,
                         onStartOfflineShuffle = {
-                            val candidate = allTracks.firstOrNull { it.isPlayableOffline } ?: return@HomeScreen
-                            nowPlaying = NowPlayingUiState(
-                                title = candidate.title,
-                                artist = candidate.artist,
-                                isPlaying = true,
-                                statusBadge = "Offline · Cached vibe",
-                                durationLabel = candidate.formattedDuration(),
-                            )
+                            val candidate = allTracks.filter { it.isPlayableOffline }.randomOrNull()
+                                ?: return@HomeScreen
+                            selectTrack(candidate, badgeOverride = "Offline · Cached vibe")
                         },
-                        onTrackClick = { track ->
-                            nowPlaying = NowPlayingUiState(
-                                title = track.title,
-                                artist = track.artist,
-                                isPlaying = true,
-                                statusBadge = if (track.isPlayableOffline) "Offline Ready" else "Streaming",
-                                durationLabel = track.formattedDuration(),
-                            )
-                        },
+                        onTrackClick = { track -> selectTrack(track) },
                     )
                 }
                 composable(Destination.SEARCH.route) {
-                    SearchScreen()
+                    SearchScreen(
+                        repository = repository,
+                        onTrackClick = { track -> selectTrack(track) },
+                    )
                 }
                 composable(Destination.LIBRARY.route) {
                     LibraryScreen(
                         tracks = allTracks,
-                        onTrackClick = { track ->
-                            nowPlaying = NowPlayingUiState(
-                                title = track.title,
-                                artist = track.artist,
-                                isPlaying = true,
-                                statusBadge = if (track.isPlayableOffline) "Offline Ready" else "Streaming",
-                                durationLabel = track.formattedDuration(),
-                            )
+                        playlists = playlists,
+                        onTrackClick = { track -> selectTrack(track) },
+                        onCreatePlaylist = { name ->
+                            scope.launch { repository.createPlaylist(name) }
                         },
                     )
                 }

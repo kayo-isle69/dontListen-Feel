@@ -8,7 +8,7 @@ Work is executed **one phase at a time**, with verification, review, and a clean
   - Track ID: `phase-1-scaffold-ci`
   - Goal: Complete Gradle Kotlin DSL Android app scaffold (`com.dontlistenufeel.app`, `minSdk 26`, `targetSdk 35`), Material 3 Expressive / Material You Dynamic Color theme (Light & Dark), navigation shell (Home, Search, Library, Settings, MiniPlayer & Now Playing sheet), Room + DataStore foundation, and GitHub Actions CI APK workflow.
 
-- [ ] **Phase 2: Unified Track Database, Streaming Source Engine (InnerTube + NewPipeExtractor) & Search**
+- [x] **Phase 2: Unified Track Database, Streaming Source Engine (InnerTube + NewPipeExtractor) & Search**
   - Track ID: `phase-2-streaming-search`
   - Goal: Unified `Track` / `Playlist` / `ListeningHistory` Room schema, 100% client-side YouTube Music InnerTube API client (search, Home Quick Picks, Smart Radio/up-next), NewPipeExtractor fallback stream resolver, wired Search & Home Discovery UI, and JVM unit tests.
 

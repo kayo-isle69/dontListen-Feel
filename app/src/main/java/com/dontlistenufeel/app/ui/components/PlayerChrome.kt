@@ -1,9 +1,7 @@
 package com.dontlistenufeel.app.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +46,7 @@ import androidx.compose.ui.unit.dp
 data class NowPlayingUiState(
     val title: String = "Nothing playing yet",
     val artist: String = "Tap any track to stream & auto-cache",
+    val artworkUrl: String? = null,
     val isPlaying: Boolean = false,
     val statusBadge: String = "Ready",
     val progress: Float = 0f,
@@ -78,19 +77,12 @@ fun MiniPlayerBar(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
+            TrackArtwork(
+                artworkUrl = state.artworkUrl,
+                contentDescription = null,
+                modifier = Modifier.size(44.dp),
+                cornerRadius = 14.dp,
+            )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -156,21 +148,15 @@ fun NowPlayingSheet(
                 },
             )
             Spacer(Modifier.height(20.dp))
-            Box(
+            TrackArtwork(
+                artworkUrl = state.artworkUrl,
+                contentDescription = "Album artwork",
                 modifier = Modifier
                     .fillMaxWidth(0.82f)
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = "Album artwork",
-                    modifier = Modifier.size(72.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
+                    .aspectRatio(1f),
+                cornerRadius = 28.dp,
+                fallbackIconSize = 72.dp,
+            )
             Spacer(Modifier.height(24.dp))
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
