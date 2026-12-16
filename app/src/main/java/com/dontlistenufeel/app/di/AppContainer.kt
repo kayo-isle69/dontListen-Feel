@@ -1,12 +1,16 @@
 package com.dontlistenufeel.app.di
 
 import android.content.Context
+import com.dontlistenufeel.app.data.cache.TempCacheManager
 import com.dontlistenufeel.app.data.local.AppDatabase
 import com.dontlistenufeel.app.data.prefs.UserPreferencesRepository
 import com.dontlistenufeel.app.data.remote.InnerTubeClient
 import com.dontlistenufeel.app.data.remote.NewPipeFallbackResolver
 import com.dontlistenufeel.app.data.remote.StreamResolver
 import com.dontlistenufeel.app.data.repository.MusicRepository
+import com.dontlistenufeel.app.player.AudioEffectsController
+import com.dontlistenufeel.app.player.ConnectivityMonitor
+import com.dontlistenufeel.app.player.PlaybackController
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -52,6 +56,36 @@ class AppContainer(context: Context) {
             historyDao = historyDao,
             innerTubeClient = innerTubeClient,
             streamResolver = streamResolver,
+        )
+    }
+
+    val tempCacheManager: TempCacheManager by lazy {
+        TempCacheManager(
+            context = appContext,
+            okHttpClient = okHttpClient,
+            trackDao = trackDao,
+            preferencesRepository = preferencesRepository,
+        )
+    }
+
+    val connectivityMonitor: ConnectivityMonitor by lazy {
+        ConnectivityMonitor(appContext)
+    }
+
+    val audioEffectsController: AudioEffectsController by lazy {
+        AudioEffectsController()
+    }
+
+    val playbackController: PlaybackController by lazy {
+        PlaybackController(
+            context = appContext,
+            okHttpClient = okHttpClient,
+            trackDao = trackDao,
+            repository = musicRepository,
+            tempCacheManager = tempCacheManager,
+            preferencesRepository = preferencesRepository,
+            connectivityMonitor = connectivityMonitor,
+            audioEffectsController = audioEffectsController,
         )
     }
 }

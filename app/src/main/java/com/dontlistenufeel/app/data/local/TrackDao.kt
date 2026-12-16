@@ -43,6 +43,39 @@ interface TrackDao {
     @Query("UPDATE tracks SET lastPlayedAt = :playedAt WHERE id = :id")
     suspend fun markPlayed(id: String, playedAt: Long)
 
+    @Query(
+        """
+        UPDATE tracks
+        SET isTempCached = 1, tempCachePath = :path, tempCacheBytes = :bytes
+        WHERE id = :id
+        """
+    )
+    suspend fun markTempCached(id: String, path: String, bytes: Long)
+
+    @Query(
+        """
+        UPDATE tracks
+        SET isTempCached = 0, tempCachePath = NULL, tempCacheBytes = 0
+        WHERE id = :id
+        """
+    )
+    suspend fun clearTempCacheForTrack(id: String)
+
+    @Query("UPDATE tracks SET isTempCached = 0, tempCachePath = NULL, tempCacheBytes = 0 WHERE isTempCached = 1")
+    suspend fun clearAllTempCache()
+
+    @Query(
+        """
+        SELECT * FROM tracks
+        WHERE isTempCached = 1
+        ORDER BY COALESCE(lastPlayedAt, addedAt) ASC
+        """
+    )
+    suspend fun getTempCachedOldestFirst(): List<TrackEntity>
+
+    @Query("SELECT COALESCE(SUM(tempCacheBytes), 0) FROM tracks WHERE isTempCached = 1")
+    fun observeTotalTempBytes(): Flow<Long>
+
     @Upsert
     suspend fun upsert(track: TrackEntity)
 

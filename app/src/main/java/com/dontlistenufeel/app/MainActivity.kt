@@ -25,12 +25,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.dontlistenufeel.app.data.local.TrackEntity
 import com.dontlistenufeel.app.data.prefs.UserPreferences
 import com.dontlistenufeel.app.di.AppContainer
 import com.dontlistenufeel.app.ui.components.MiniPlayerBar
 import com.dontlistenufeel.app.ui.components.NowPlayingSheet
-import com.dontlistenufeel.app.ui.components.NowPlayingUiState
+import com.dontlistenufeel.app.ui.components.OfflineStatusPill
 import com.dontlistenufeel.app.ui.navigation.Destination
 import com.dontlistenufeel.app.ui.screens.HomeScreen
 import com.dontlistenufeel.app.ui.screens.LibraryScreen
@@ -53,6 +52,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun DontListenRoot(container: AppContainer) {
     val repository = container.musicRepository
+    val playback = container.playbackController
     val prefs by container.preferencesRepository.preferences
         .collectAsStateWithLifecycle(initialValue = UserPreferences())
     val allTracks by repository.observeAllTracks()
@@ -61,29 +61,20 @@ private fun DontListenRoot(container: AppContainer) {
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val playlists by repository.observePlaylistSummaries()
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val playbackState by playback.uiState.collectAsStateWithLifecycle()
+    val effectsState by playback.audioEffectsController.state.collectAsStateWithLifecycle()
+    val isOnline by container.connectivityMonitor.isOnline.collectAsStateWithLifecycle()
+    val tempCacheUsedBytes by container.tempCacheManager.observeTotalTempBytes()
+        .collectAsStateWithLifecycle(initialValue = 0L)
 
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    // shortcut: UI-only playback preview until Phase 3 wires Media3 MediaSessionService + temp cache
-    var nowPlaying by remember { mutableStateOf(NowPlayingUiState()) }
     var showNowPlayingSheet by remember { mutableStateOf(false) }
 
     val offlineReadyCount = remember(allTracks) { allTracks.count { it.isPlayableOffline } }
-
-    fun selectTrack(track: TrackEntity, badgeOverride: String? = null) {
-        nowPlaying = NowPlayingUiState(
-            title = track.title,
-            artist = track.artist,
-            artworkUrl = track.artworkUrl,
-            isPlaying = true,
-            statusBadge = badgeOverride ?: if (track.isPlayableOffline) "Offline Ready" else "Streaming",
-            durationLabel = track.formattedDuration(),
-        )
-        scope.launch { repository.recordPlay(track) }
-    }
 
     DontListenTheme(
         themeMode = prefs.themeMode,
@@ -93,10 +84,15 @@ private fun DontListenRoot(container: AppContainer) {
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
                 Column {
+                    OfflineStatusPill(
+                        isOffline = !isOnline,
+                        isOfflineFlowActive = playbackState.isOfflineFlowActive,
+                        onTapOfflineShuffle = { playback.startOfflineFlow() },
+                    )
                     MiniPlayerBar(
-                        state = nowPlaying,
-                        onTogglePlay = { nowPlaying = nowPlaying.copy(isPlaying = !nowPlaying.isPlaying) },
-                        onNext = {},
+                        state = playbackState,
+                        onTogglePlay = { playback.togglePlayPause() },
+                        onNext = { playback.skipToNext() },
                         onExpand = { showNowPlayingSheet = true },
                     )
                     NavigationBar {
@@ -130,25 +126,21 @@ private fun DontListenRoot(container: AppContainer) {
                         repository = repository,
                         recentTracks = recentTracks,
                         offlineReadyCount = offlineReadyCount,
-                        onStartOfflineShuffle = {
-                            val candidate = allTracks.filter { it.isPlayableOffline }.randomOrNull()
-                                ?: return@HomeScreen
-                            selectTrack(candidate, badgeOverride = "Offline · Cached vibe")
-                        },
-                        onTrackClick = { track -> selectTrack(track) },
+                        onStartOfflineShuffle = { playback.startOfflineFlow() },
+                        onTrackClick = { track -> playback.playTrack(track) },
                     )
                 }
                 composable(Destination.SEARCH.route) {
                     SearchScreen(
                         repository = repository,
-                        onTrackClick = { track -> selectTrack(track) },
+                        onTrackClick = { track -> playback.playTrack(track) },
                     )
                 }
                 composable(Destination.LIBRARY.route) {
                     LibraryScreen(
                         tracks = allTracks,
                         playlists = playlists,
-                        onTrackClick = { track -> selectTrack(track) },
+                        onTrackClick = { track -> playback.playTrack(track, allTracks) },
                         onCreatePlaylist = { name ->
                             scope.launch { repository.createPlaylist(name) }
                         },
@@ -157,6 +149,10 @@ private fun DontListenRoot(container: AppContainer) {
                 composable(Destination.SETTINGS.route) {
                     SettingsScreen(
                         prefs = prefs,
+                        tempCacheUsedBytes = tempCacheUsedBytes,
+                        onClearTempCache = {
+                            scope.launch { container.tempCacheManager.clearAllTemp() }
+                        },
                         onThemeModeChange = { mode ->
                             scope.launch { container.preferencesRepository.setThemeMode(mode) }
                         },
@@ -164,7 +160,10 @@ private fun DontListenRoot(container: AppContainer) {
                             scope.launch { container.preferencesRepository.setAmoledBlack(enabled) }
                         },
                         onTempCacheCapMbChange = { capMb ->
-                            scope.launch { container.preferencesRepository.setTempCacheCapMb(capMb) }
+                            scope.launch {
+                                container.preferencesRepository.setTempCacheCapMb(capMb)
+                                container.tempCacheManager.enforceCap(playbackState.currentTrack?.id)
+                            }
                         },
                         onClearTempOnExitChange = { enabled ->
                             scope.launch { container.preferencesRepository.setClearTempOnExit(enabled) }
@@ -182,10 +181,25 @@ private fun DontListenRoot(container: AppContainer) {
 
         if (showNowPlayingSheet) {
             NowPlayingSheet(
-                state = nowPlaying,
+                state = playbackState,
+                effectsState = effectsState,
                 onDismiss = { showNowPlayingSheet = false },
-                onTogglePlay = { nowPlaying = nowPlaying.copy(isPlaying = !nowPlaying.isPlaying) },
-                onSeek = { progress -> nowPlaying = nowPlaying.copy(progress = progress) },
+                onTogglePlay = { playback.togglePlayPause() },
+                onPrevious = { playback.skipToPrevious() },
+                onNext = { playback.skipToNext() },
+                onSeek = { fraction -> playback.seekToFraction(fraction) },
+                onToggleShuffle = { playback.toggleShuffle() },
+                onCycleRepeat = { playback.cycleRepeatMode() },
+                onPlaybackSpeedChange = { speed -> playback.setPlaybackSpeed(speed) },
+                onSleepTimerMinutes = { mins -> playback.setSleepTimerMinutes(mins) },
+                onSleepEndOfTrack = { enabled -> playback.setSleepAtEndOfTrack(enabled) },
+                onSelectQueueIndex = { idx -> playback.skipToQueueIndex(idx) },
+                onMoveQueueItem = { from, to -> playback.moveQueueItem(from, to) },
+                onRemoveQueueItem = { idx -> playback.removeQueueItem(idx) },
+                onEqToggle = { enabled -> playback.audioEffectsController.setEnabled(enabled) },
+                onEqBandChange = { band, level -> playback.audioEffectsController.setBandLevel(band, level) },
+                onEqPresetSelect = { idx -> playback.audioEffectsController.applyPreset(idx) },
+                onBassBoostChange = { strength -> playback.audioEffectsController.setBassBoost(strength) },
             )
         }
     }

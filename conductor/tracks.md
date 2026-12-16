@@ -12,7 +12,7 @@ Work is executed **one phase at a time**, with verification, review, and a clean
   - Track ID: `phase-2-streaming-search`
   - Goal: Unified `Track` / `Playlist` / `ListeningHistory` Room schema, 100% client-side YouTube Music InnerTube API client (search, Home Quick Picks, Smart Radio/up-next), NewPipeExtractor fallback stream resolver, wired Search & Home Discovery UI, and JVM unit tests.
 
-- [ ] **Phase 3: Media3 Playback Engine, Eager LRU Temp Cache & Seamless Offline Flow**
+- [x] **Phase 3: Media3 Playback Engine, Eager LRU Temp Cache & Seamless Offline Flow**
   - Track ID: `phase-3-audio-temp-cache-offline`
   - Goal: Media3 `MediaSessionService` background player, full queue management (Play Next, Add to Queue, drag-to-reorder, repeat/shuffle), sleep timer, playback speed, Equalizer & bass boost, eager full-track LRU temp cache (~3s trigger, configurable 500 MB–2 GB cap, clear-on-exit toggle), and Seamless Offline Flow auto-shuffle with subtle offline pill.
 

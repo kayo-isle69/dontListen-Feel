@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -36,6 +37,8 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     prefs: UserPreferences,
+    tempCacheUsedBytes: Long = 0L,
+    onClearTempCache: () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit,
     onAmoledBlackChange: (Boolean) -> Unit,
     onTempCacheCapMbChange: (Int) -> Unit,
@@ -132,6 +135,25 @@ fun SettingsScreen(
                         checked = prefs.includeLocalInOfflineShuffle,
                         onCheckedChange = onIncludeLocalOfflineChange,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val usedMb = tempCacheUsedBytes / (1024L * 1024L)
+                        Text(
+                            text = "Currently cached: $usedMb MB",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FilledTonalButton(
+                            onClick = onClearTempCache,
+                            enabled = tempCacheUsedBytes > 0L,
+                        ) {
+                            Text("Clear Temp")
+                        }
+                    }
                 }
             }
         }
