@@ -20,7 +20,7 @@ Work is executed **one phase at a time**, with verification, review, and a clean
   - Track ID: `phase-4-downloads-local-music`
   - Goal: Instant zero-network promotion from temp cache to public `Music/DontListenUFeel/` (`.m4a`/`.opus` with embedded metadata + cover art via `MediaStore`), unified download manager for uncached tracks/playlists, Android `MediaStore` local audio scanner with auto-deduplication and smart filtering (<30s clips & voice notes excluded + folder filters), and full Library UI with filter pills.
 
-- [ ] **Phase 5: Zero-Login Spotify Playlist Import (Public URL + CSV/Exportify) & Batch Download**
+- [x] **Phase 5: Zero-Login Spotify Playlist Import (Public URL + CSV/Exportify) & Batch Download**
   - Track ID: `phase-5-spotify-import`
   - Goal: Public Spotify playlist URL parser + CSV/Exportify file importer, YouTube Music track matcher (title + artist + duration scoring), import progress & manual single-track re-match UI, native playlist creation, and one-tap Download All.
 

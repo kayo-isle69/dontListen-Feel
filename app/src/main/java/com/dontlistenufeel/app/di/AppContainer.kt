@@ -3,6 +3,8 @@ package com.dontlistenufeel.app.di
 import android.content.Context
 import com.dontlistenufeel.app.data.cache.TempCacheManager
 import com.dontlistenufeel.app.data.download.DownloadManager
+import com.dontlistenufeel.app.data.importer.SpotifyPlaylistImporter
+import com.dontlistenufeel.app.data.importer.SpotifyPlaylistParser
 import com.dontlistenufeel.app.data.local.AppDatabase
 import com.dontlistenufeel.app.data.local.LocalMusicScanner
 import com.dontlistenufeel.app.data.prefs.UserPreferencesRepository
@@ -84,6 +86,17 @@ class AppContainer(context: Context) {
             context = appContext,
             trackDao = trackDao,
             preferencesRepository = preferencesRepository,
+        )
+    }
+
+    val spotifyPlaylistParser: SpotifyPlaylistParser by lazy {
+        SpotifyPlaylistParser(okHttpClient)
+    }
+
+    val spotifyPlaylistImporter: SpotifyPlaylistImporter by lazy {
+        SpotifyPlaylistImporter(
+            parser = spotifyPlaylistParser,
+            repository = musicRepository,
         )
     }
 

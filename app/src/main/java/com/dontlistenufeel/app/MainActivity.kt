@@ -35,6 +35,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.dontlistenufeel.app.data.local.PlaylistSummary
 import com.dontlistenufeel.app.data.prefs.UserPreferences
 import com.dontlistenufeel.app.di.AppContainer
 import com.dontlistenufeel.app.ui.components.MiniPlayerBar
@@ -43,8 +44,10 @@ import com.dontlistenufeel.app.ui.components.OfflineStatusPill
 import com.dontlistenufeel.app.ui.navigation.Destination
 import com.dontlistenufeel.app.ui.screens.HomeScreen
 import com.dontlistenufeel.app.ui.screens.LibraryScreen
+import com.dontlistenufeel.app.ui.screens.PlaylistDetailSheet
 import com.dontlistenufeel.app.ui.screens.SearchScreen
 import com.dontlistenufeel.app.ui.screens.SettingsScreen
+import com.dontlistenufeel.app.ui.screens.SpotifyImportSheet
 import com.dontlistenufeel.app.ui.theme.DontListenTheme
 import kotlinx.coroutines.launch
 
@@ -90,6 +93,8 @@ private fun DontListenRoot(container: AppContainer) {
     val currentRoute = backStackEntry?.destination?.route
 
     var showNowPlayingSheet by remember { mutableStateOf(false) }
+    var showSpotifyImportSheet by remember { mutableStateOf(false) }
+    var openedPlaylist by remember { mutableStateOf<PlaylistSummary?>(null) }
 
     LaunchedEffect(downloadManager) {
         downloadManager.messages.collect { message ->
@@ -206,6 +211,8 @@ private fun DontListenRoot(container: AppContainer) {
                         onCreatePlaylist = { name ->
                             scope.launch { repository.createPlaylist(name) }
                         },
+                        onOpenSpotifyImport = { showSpotifyImportSheet = true },
+                        onOpenPlaylist = { playlist -> openedPlaylist = playlist },
                     )
                 }
                 composable(Destination.SETTINGS.route) {
@@ -279,6 +286,45 @@ private fun DontListenRoot(container: AppContainer) {
                 onDownloadClick = {
                     val current = playbackState.currentTrack ?: return@NowPlayingSheet
                     scope.launch { downloadManager.downloadTrack(current) }
+                },
+            )
+        }
+
+        if (showSpotifyImportSheet) {
+            SpotifyImportSheet(
+                importer = container.spotifyPlaylistImporter,
+                onDismiss = { showSpotifyImportSheet = false },
+                onPlaylistSaved = { name, tracks, downloadAll ->
+                    showSpotifyImportSheet = false
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Imported \"$name\" (${tracks.size} tracks).")
+                        if (downloadAll && tracks.isNotEmpty()) {
+                            downloadManager.downloadTracks(tracks)
+                        }
+                    }
+                },
+            )
+        }
+
+        openedPlaylist?.let { playlist ->
+            val playlistTracks by repository.observePlaylistTracks(playlist.id)
+                .collectAsStateWithLifecycle(initialValue = emptyList())
+            PlaylistDetailSheet(
+                playlistName = playlist.name,
+                tracks = playlistTracks,
+                onDismiss = { openedPlaylist = null },
+                onPlayAll = {
+                    playlistTracks.firstOrNull()?.let { first ->
+                        playback.playTrack(first, playlistTracks)
+                    }
+                    openedPlaylist = null
+                },
+                onDownloadAll = {
+                    scope.launch { downloadManager.downloadTracks(playlistTracks) }
+                },
+                onTrackClick = { track ->
+                    playback.playTrack(track, playlistTracks)
+                    openedPlaylist = null
                 },
             )
         }
