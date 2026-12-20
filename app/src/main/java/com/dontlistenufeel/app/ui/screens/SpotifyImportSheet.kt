@@ -13,17 +13,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -33,6 +37,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -48,9 +53,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dontlistenufeel.app.data.download.DownloadProgressState
 import com.dontlistenufeel.app.data.importer.ImportPreviewState
 import com.dontlistenufeel.app.data.importer.SpotifyPlaylistImporter
 import com.dontlistenufeel.app.data.local.TrackEntity
+import com.dontlistenufeel.app.data.local.TrackSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -329,12 +336,18 @@ fun SpotifyImportSheet(
 fun PlaylistDetailSheet(
     playlistName: String,
     tracks: List<TrackEntity>,
+    downloadProgress: DownloadProgressState = DownloadProgressState(),
     onDismiss: () -> Unit,
     onPlayAll: () -> Unit,
     onDownloadAll: () -> Unit,
+    onCancelDownloads: () -> Unit = {},
+    onDownloadTrack: (TrackEntity) -> Unit = {},
     onTrackClick: (TrackEntity) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val eligibleCount = tracks.count { !it.isDownloaded && it.source != TrackSource.LOCAL_DEVICE }
+    val allSaved = tracks.isNotEmpty() && eligibleCount == 0
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -348,7 +361,11 @@ fun PlaylistDetailSheet(
         ) {
             Text(playlistName, style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "${tracks.size} tracks",
+                text = if (allSaved) {
+                    "${tracks.size} tracks · All saved offline"
+                } else {
+                    "${tracks.size} tracks · ${tracks.size - eligibleCount} saved"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -356,12 +373,89 @@ fun PlaylistDetailSheet(
                 Button(onClick = onPlayAll, enabled = tracks.isNotEmpty()) {
                     Text("Play All")
                 }
-                FilledTonalButton(onClick = onDownloadAll, enabled = tracks.isNotEmpty()) {
-                    Icon(Icons.Rounded.Download, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Download All")
+                FilledTonalButton(
+                    onClick = onDownloadAll,
+                    enabled = tracks.isNotEmpty() && !allSaved && !downloadProgress.isDownloading,
+                ) {
+                    if (downloadProgress.isDownloading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Downloading...")
+                    } else if (allSaved) {
+                        Icon(Icons.Rounded.DownloadDone, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("All Saved")
+                    } else {
+                        Icon(Icons.Rounded.Download, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Download All ($eligibleCount)")
+                    }
                 }
             }
+
+            if (downloadProgress.isDownloading) {
+                val pct = (downloadProgress.overallProgress * 100f).toInt().coerceIn(0, 100)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                val header = if (downloadProgress.batchTotal > 0) {
+                                    "Downloading ${downloadProgress.batchCompleted}/${downloadProgress.batchTotal} · $pct%"
+                                } else {
+                                    "Downloading · $pct%"
+                                }
+                                Text(
+                                    text = header,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                val detail = buildString {
+                                    downloadProgress.currentTrackTitle?.let {
+                                        append(it)
+                                        append(" · ")
+                                    }
+                                    append(downloadProgress.formattedBytesLabel() ?: downloadProgress.statusMessage.orEmpty())
+                                }.trimEnd(' ', '·')
+                                if (detail.isNotEmpty()) {
+                                    Text(
+                                        text = detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            IconButton(onClick = onCancelDownloads) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Cancel downloads",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                        LinearProgressIndicator(
+                            progress = { downloadProgress.overallProgress },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -369,10 +463,44 @@ fun PlaylistDetailSheet(
                     .padding(bottom = 24.dp),
             ) {
                 itemsIndexed(tracks, key = { idx, t -> "${t.id}_$idx" }) { _, track ->
+                    val isTrackDownloading = track.id in downloadProgress.activeTrackIds
+                    val trackFraction = downloadProgress.progressForTrack(track.id) ?: 0f
                     ListItem(
                         modifier = Modifier.clickable { onTrackClick(track) },
                         headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Text("${track.artist} · ${track.formattedDuration()}") },
+                        supportingContent = {
+                            val sub = if (isTrackDownloading) {
+                                val pct = (trackFraction * 100f).toInt().coerceIn(0, 100)
+                                "${track.artist} · Downloading $pct%"
+                            } else {
+                                "${track.artist} · ${track.formattedDuration()}"
+                            }
+                            Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        },
+                        trailingContent = {
+                            when {
+                                track.source == TrackSource.LOCAL_DEVICE -> Unit
+                                isTrackDownloading -> {
+                                    CircularProgressIndicator(
+                                        progress = { trackFraction },
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                                track.isDownloaded -> {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DownloadDone,
+                                        contentDescription = "Saved",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                else -> {
+                                    IconButton(onClick = { onDownloadTrack(track) }) {
+                                        Icon(Icons.Rounded.Download, contentDescription = "Download")
+                                    }
+                                }
+                            }
+                        },
                     )
                 }
             }

@@ -20,6 +20,7 @@ import com.dontlistenufeel.app.data.local.TrackDao
 import com.dontlistenufeel.app.data.local.TrackEntity
 import com.dontlistenufeel.app.data.local.TrackSource
 import com.dontlistenufeel.app.data.prefs.UserPreferencesRepository
+import com.dontlistenufeel.app.data.remote.InnerTubeClient
 import com.dontlistenufeel.app.data.repository.MusicRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -103,7 +104,7 @@ class PlaybackController(
 
     val exoPlayer: ExoPlayer by lazy {
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)
-            .setUserAgent("Mozilla/5.0 (Android 14; Mobile) AppleWebKit/537.36")
+            .setUserAgent(InnerTubeClient.ANDROID_VR_USER_AGENT)
         val dataSourceFactory = DefaultDataSource.Factory(appContext, httpFactory)
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)

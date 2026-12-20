@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -25,6 +26,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dontlistenufeel.app.data.download.DownloadProgressState
 import com.dontlistenufeel.app.data.local.TrackEntity
 import com.dontlistenufeel.app.data.repository.MusicRepository
 import com.dontlistenufeel.app.ui.components.TrackArtwork
@@ -55,6 +58,8 @@ private enum class SearchScope(val label: String) {
 @Composable
 fun SearchScreen(
     repository: MusicRepository,
+    downloadProgress: DownloadProgressState = DownloadProgressState(),
+    downloadedTrackIds: Set<String> = emptySet(),
     onTrackClick: (TrackEntity) -> Unit,
     onDownloadTrack: (TrackEntity) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -195,36 +200,71 @@ fun SearchScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(results, key = { it.id }) { track ->
+                        val isDownloading = track.id in downloadProgress.activeTrackIds
+                        val trackFraction = downloadProgress.progressForTrack(track.id) ?: 0f
+                        val isSaved = track.isDownloaded || track.id in downloadedTrackIds
                         ElevatedCard(
                             onClick = { onTrackClick(track) },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            ListItem(
-                                leadingContent = {
-                                    TrackArtwork(
-                                        artworkUrl = track.artworkUrl,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(48.dp),
-                                        cornerRadius = 12.dp,
+                            Column {
+                                ListItem(
+                                    leadingContent = {
+                                        TrackArtwork(
+                                            artworkUrl = track.artworkUrl,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(48.dp),
+                                            cornerRadius = 12.dp,
+                                        )
+                                    },
+                                    headlineContent = {
+                                        Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    supportingContent = {
+                                        val meta = buildString {
+                                            append(track.artist)
+                                            if (!track.album.isNullOrBlank()) append(" · ${track.album}")
+                                            if (track.durationMs > 0L) append(" · ${track.formattedDuration()}")
+                                            if (isDownloading) {
+                                                val pct = (trackFraction * 100f).toInt().coerceIn(0, 100)
+                                                append(" · Downloading $pct%")
+                                            }
+                                        }
+                                        Text(meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    trailingContent = {
+                                        when {
+                                            isDownloading -> {
+                                                CircularProgressIndicator(
+                                                    progress = { trackFraction },
+                                                    modifier = Modifier.size(24.dp),
+                                                    strokeWidth = 2.5.dp,
+                                                )
+                                            }
+                                            isSaved -> {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DownloadDone,
+                                                    contentDescription = "Saved",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                            else -> {
+                                                IconButton(onClick = { onDownloadTrack(track) }) {
+                                                    Icon(Icons.Rounded.Download, contentDescription = "Download")
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                                if (isDownloading) {
+                                    LinearProgressIndicator(
+                                        progress = { trackFraction },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(3.dp),
                                     )
-                                },
-                                headlineContent = {
-                                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                supportingContent = {
-                                    val meta = buildString {
-                                        append(track.artist)
-                                        if (!track.album.isNullOrBlank()) append(" · ${track.album}")
-                                        if (track.durationMs > 0L) append(" · ${track.formattedDuration()}")
-                                    }
-                                    Text(meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                trailingContent = {
-                                    IconButton(onClick = { onDownloadTrack(track) }) {
-                                        Icon(Icons.Rounded.Download, contentDescription = "Download")
-                                    }
-                                },
-                            )
+                                }
+                            }
                         }
                     }
                 }

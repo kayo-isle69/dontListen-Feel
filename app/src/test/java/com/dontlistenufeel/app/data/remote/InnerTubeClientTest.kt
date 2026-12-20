@@ -179,6 +179,31 @@ class InnerTubeClientTest {
         assertEquals("audio/mp4", stream.mimeType)
         assertEquals(256000, stream.bitrateBps)
         assertEquals(7200000L, stream.contentLengthBytes)
+        assertEquals(InnerTubeClient.ANDROID_VR_USER_AGENT, stream.userAgent)
+    }
+
+    @Test
+    fun `resolve maps audio webm to webm extension instead of ogg opus`() = runTest {
+        val playerJson = """
+            {
+              "streamingData": {
+                "adaptiveFormats": [
+                  {
+                    "mimeType": "audio/webm; codecs=\"opus\"",
+                    "bitrate": 160000,
+                    "contentLength": "4100000",
+                    "url": "https://cdn.example/audio.webm"
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(playerJson))
+
+        val stream = client.resolve("vid2")
+        assertNotNull(stream)
+        assertEquals("webm", stream!!.fileExtension)
+        assertEquals("audio/webm", stream.mimeType)
     }
 
     @Test

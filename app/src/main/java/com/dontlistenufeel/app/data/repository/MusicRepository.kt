@@ -26,6 +26,8 @@ class MusicRepository(
     fun observeRecentlyPlayed(limit: Int = 20): Flow<List<TrackEntity>> = trackDao.observeRecentlyPlayed(limit)
     fun observePlaylistSummaries(): Flow<List<PlaylistSummary>> = playlistDao.observePlaylistSummaries()
     fun observePlaylistTracks(playlistId: String): Flow<List<TrackEntity>> = playlistDao.observeTracksForPlaylist(playlistId)
+    suspend fun getPlaylistTracksSnapshot(playlistId: String): List<TrackEntity> =
+        playlistDao.getTracksForPlaylistSnapshot(playlistId)
 
     suspend fun searchOnline(query: String): Result<List<TrackEntity>> = runCatchingSuspend {
         innerTubeClient.searchSongs(query)

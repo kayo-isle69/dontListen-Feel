@@ -35,6 +35,16 @@ interface PlaylistDao {
     )
     fun observeTracksForPlaylist(playlistId: String): Flow<List<TrackEntity>>
 
+    @Query(
+        """
+        SELECT t.* FROM tracks t
+        INNER JOIN playlist_tracks pt ON t.id = pt.trackId
+        WHERE pt.playlistId = :playlistId
+        ORDER BY pt.position ASC
+        """
+    )
+    suspend fun getTracksForPlaylistSnapshot(playlistId: String): List<TrackEntity>
+
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun nextPosition(playlistId: String): Int
 

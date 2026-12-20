@@ -31,6 +31,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -72,6 +73,7 @@ fun LibraryScreen(
     onCreatePlaylist: (String) -> Unit,
     onOpenSpotifyImport: () -> Unit = {},
     onOpenPlaylist: (PlaylistSummary) -> Unit = {},
+    onDownloadPlaylist: (PlaylistSummary) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var selectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
@@ -184,22 +186,55 @@ fun LibraryScreen(
                 }
             } else {
                 items(playlists, key = { it.id }) { playlist ->
+                    val isThisPlaylistDownloading =
+                        downloadProgress.isBatchRunning && downloadProgress.batchPlaylistId == playlist.id
                     ElevatedCard(
                         onClick = { onOpenPlaylist(playlist) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        ListItem(
-                            leadingContent = {
-                                Icon(Icons.Rounded.QueueMusic, contentDescription = null)
-                            },
-                            headlineContent = {
-                                Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            supportingContent = {
-                                val tag = playlist.sourceTag?.let { " · $it" }.orEmpty()
-                                Text("${playlist.trackCount} tracks$tag")
-                            },
-                        )
+                        Column {
+                            ListItem(
+                                leadingContent = {
+                                    Icon(Icons.Rounded.QueueMusic, contentDescription = null)
+                                },
+                                headlineContent = {
+                                    Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = {
+                                    val tag = playlist.sourceTag?.let { " · $it" }.orEmpty()
+                                    val status = if (isThisPlaylistDownloading) {
+                                        " · Downloading ${downloadProgress.batchCompleted}/${downloadProgress.batchTotal}"
+                                    } else {
+                                        ""
+                                    }
+                                    Text("${playlist.trackCount} tracks$tag$status")
+                                },
+                                trailingContent = {
+                                    if (isThisPlaylistDownloading) {
+                                        CircularProgressIndicator(
+                                            progress = { downloadProgress.overallProgress },
+                                            modifier = Modifier.size(22.dp),
+                                            strokeWidth = 2.5.dp,
+                                        )
+                                    } else if (playlist.trackCount > 0) {
+                                        IconButton(onClick = { onDownloadPlaylist(playlist) }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Download,
+                                                contentDescription = "Download playlist",
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                            if (isThisPlaylistDownloading) {
+                                LinearProgressIndicator(
+                                    progress = { downloadProgress.overallProgress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -235,63 +270,76 @@ fun LibraryScreen(
         } else {
             items(filteredTracks, key = { it.id }) { track ->
                 val isDownloading = track.id in downloadProgress.activeTrackIds
+                val trackFraction = downloadProgress.progressForTrack(track.id) ?: 0f
                 ElevatedCard(
                     onClick = { onTrackClick(track) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    ListItem(
-                        leadingContent = {
-                            TrackArtwork(
-                                artworkUrl = track.artworkUrl,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                cornerRadius = 12.dp,
-                            )
-                        },
-                        headlineContent = {
-                            Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        supportingContent = {
-                            val tag = when {
-                                track.isDownloaded -> "Saved"
-                                track.canPromoteFromTemp -> "In Temp · Instant Save"
-                                track.source == TrackSource.LOCAL_DEVICE -> "On Device"
-                                else -> "Online"
-                            }
-                            Text(
-                                "${track.artist} · ${track.formattedDuration()} · $tag",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailingContent = {
-                            when {
-                                track.source == TrackSource.LOCAL_DEVICE -> Unit
-                                isDownloading -> {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(22.dp),
-                                        strokeWidth = 2.dp,
-                                    )
+                    Column {
+                        ListItem(
+                            leadingContent = {
+                                TrackArtwork(
+                                    artworkUrl = track.artworkUrl,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(48.dp),
+                                    cornerRadius = 12.dp,
+                                )
+                            },
+                            headlineContent = {
+                                Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
+                            supportingContent = {
+                                val tag = when {
+                                    isDownloading -> "Downloading ${(trackFraction * 100f).toInt().coerceIn(0, 100)}%"
+                                    track.isDownloaded -> "Saved"
+                                    track.canPromoteFromTemp -> "In Temp · Instant Save"
+                                    track.source == TrackSource.LOCAL_DEVICE -> "On Device"
+                                    else -> "Online"
                                 }
-                                track.isDownloaded -> {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DownloadDone,
-                                        contentDescription = "Saved",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                else -> {
-                                    IconButton(onClick = { onDownloadTrack(track) }) {
-                                        Icon(
-                                            imageVector = if (track.canPromoteFromTemp) Icons.Rounded.Bolt else Icons.Rounded.Download,
-                                            contentDescription = if (track.canPromoteFromTemp) "Instant Save from Temp" else "Download",
-                                            tint = if (track.canPromoteFromTemp) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                Text(
+                                    "${track.artist} · ${track.formattedDuration()} · $tag",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingContent = {
+                                when {
+                                    track.source == TrackSource.LOCAL_DEVICE -> Unit
+                                    isDownloading -> {
+                                        CircularProgressIndicator(
+                                            progress = { trackFraction },
+                                            modifier = Modifier.size(22.dp),
+                                            strokeWidth = 2.5.dp,
                                         )
                                     }
+                                    track.isDownloaded -> {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DownloadDone,
+                                            contentDescription = "Saved",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    else -> {
+                                        IconButton(onClick = { onDownloadTrack(track) }) {
+                                            Icon(
+                                                imageVector = if (track.canPromoteFromTemp) Icons.Rounded.Bolt else Icons.Rounded.Download,
+                                                contentDescription = if (track.canPromoteFromTemp) "Instant Save from Temp" else "Download",
+                                                tint = if (track.canPromoteFromTemp) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
                                 }
-                            }
-                        },
-                    )
+                            },
+                        )
+                        if (isDownloading) {
+                            LinearProgressIndicator(
+                                progress = { trackFraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

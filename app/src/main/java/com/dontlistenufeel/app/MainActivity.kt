@@ -38,6 +38,7 @@ import androidx.navigation.compose.rememberNavController
 import com.dontlistenufeel.app.data.local.PlaylistSummary
 import com.dontlistenufeel.app.data.prefs.UserPreferences
 import com.dontlistenufeel.app.di.AppContainer
+import com.dontlistenufeel.app.ui.components.DownloadProgressBanner
 import com.dontlistenufeel.app.ui.components.LyricsSheet
 import com.dontlistenufeel.app.ui.components.MiniPlayerBar
 import com.dontlistenufeel.app.ui.components.NowPlayingSheet
@@ -180,6 +181,9 @@ private fun DontListenRoot(container: AppContainer) {
     }
 
     val offlineReadyCount = remember(allTracks) { allTracks.count { it.isPlayableOffline } }
+    val downloadedTrackIds = remember(allTracks) {
+        allTracks.filter { it.isDownloaded }.mapTo(HashSet()) { it.id }
+    }
 
     DontListenTheme(
         themeMode = prefs.themeMode,
@@ -190,6 +194,10 @@ private fun DontListenRoot(container: AppContainer) {
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 Column {
+                    DownloadProgressBanner(
+                        progress = downloadProgress,
+                        onCancel = { downloadManager.cancelAll() },
+                    )
                     OfflineStatusPill(
                         isOffline = !isOnline,
                         isOfflineFlowActive = playbackState.isOfflineFlowActive,
@@ -239,8 +247,10 @@ private fun DontListenRoot(container: AppContainer) {
                 composable(Destination.SEARCH.route) {
                     SearchScreen(
                         repository = repository,
+                        downloadProgress = downloadProgress,
+                        downloadedTrackIds = downloadedTrackIds,
                         onTrackClick = { track -> playback.playTrack(track) },
-                        onDownloadTrack = { track -> scope.launch { downloadManager.downloadTrack(track) } },
+                        onDownloadTrack = { track -> downloadManager.enqueueTrack(track) },
                     )
                 }
                 composable(Destination.LIBRARY.route) {
@@ -250,13 +260,19 @@ private fun DontListenRoot(container: AppContainer) {
                         downloadProgress = downloadProgress,
                         localScanSummary = localScanSummary,
                         onTrackClick = { track -> playback.playTrack(track, allTracks) },
-                        onDownloadTrack = { track -> scope.launch { downloadManager.downloadTrack(track) } },
+                        onDownloadTrack = { track -> downloadManager.enqueueTrack(track) },
                         onScanLocalMusic = { requestScanLocalMusic() },
                         onCreatePlaylist = { name ->
                             scope.launch { repository.createPlaylist(name) }
                         },
                         onOpenSpotifyImport = { showSpotifyImportSheet = true },
                         onOpenPlaylist = { playlist -> openedPlaylist = playlist },
+                        onDownloadPlaylist = { playlist ->
+                            scope.launch {
+                                val tracks = repository.getPlaylistTracksSnapshot(playlist.id)
+                                downloadManager.enqueuePlaylist(tracks, playlist.name, playlist.id)
+                            }
+                        },
                     )
                 }
                 composable(Destination.SETTINGS.route) {
@@ -329,9 +345,11 @@ private fun DontListenRoot(container: AppContainer) {
                 onEqBandChange = { band, level -> playback.audioEffectsController.setBandLevel(band, level) },
                 onEqPresetSelect = { idx -> playback.audioEffectsController.applyPreset(idx) },
                 onBassBoostChange = { strength -> playback.audioEffectsController.setBassBoost(strength) },
+                downloadProgress = downloadProgress,
+                isCurrentTrackDownloaded = playbackState.currentTrack?.id?.let { it in downloadedTrackIds } == true,
                 onDownloadClick = {
                     val current = playbackState.currentTrack ?: return@NowPlayingSheet
-                    scope.launch { downloadManager.downloadTrack(current) }
+                    downloadManager.enqueueTrack(current)
                 },
                 onLyricsClick = { showLyricsSheet = true },
             )
@@ -355,11 +373,11 @@ private fun DontListenRoot(container: AppContainer) {
                 onDismiss = { showSpotifyImportSheet = false },
                 onPlaylistSaved = { name, tracks, downloadAll ->
                     showSpotifyImportSheet = false
+                    if (downloadAll && tracks.isNotEmpty()) {
+                        downloadManager.enqueuePlaylist(tracks, name)
+                    }
                     scope.launch {
                         snackbarHostState.showSnackbar("Imported \"$name\" (${tracks.size} tracks).")
-                        if (downloadAll && tracks.isNotEmpty()) {
-                            downloadManager.downloadTracks(tracks)
-                        }
                     }
                 },
             )
@@ -371,6 +389,7 @@ private fun DontListenRoot(container: AppContainer) {
             PlaylistDetailSheet(
                 playlistName = playlist.name,
                 tracks = playlistTracks,
+                downloadProgress = downloadProgress,
                 onDismiss = { openedPlaylist = null },
                 onPlayAll = {
                     playlistTracks.firstOrNull()?.let { first ->
@@ -379,7 +398,13 @@ private fun DontListenRoot(container: AppContainer) {
                     openedPlaylist = null
                 },
                 onDownloadAll = {
-                    scope.launch { downloadManager.downloadTracks(playlistTracks) }
+                    downloadManager.enqueuePlaylist(playlistTracks, playlist.name, playlist.id)
+                },
+                onCancelDownloads = {
+                    downloadManager.cancelAll()
+                },
+                onDownloadTrack = { track ->
+                    downloadManager.enqueueTrack(track)
                 },
                 onTrackClick = { track ->
                     playback.playTrack(track, playlistTracks)

@@ -33,7 +33,8 @@ class NewPipeFallbackResolver(
         val format = best.format
         val ext = when (format) {
             MediaFormat.M4A -> "m4a"
-            MediaFormat.WEBMA_OPUS, MediaFormat.WEBMA, MediaFormat.OPUS -> "opus"
+            MediaFormat.WEBMA_OPUS, MediaFormat.WEBMA -> "webm"
+            MediaFormat.OPUS -> "ogg"
             else -> format?.suffix ?: "m4a"
         }
 

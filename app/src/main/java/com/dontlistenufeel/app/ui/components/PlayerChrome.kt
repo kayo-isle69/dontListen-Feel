@@ -65,9 +65,97 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dontlistenufeel.app.data.download.DownloadProgressState
 import com.dontlistenufeel.app.player.AudioEffectsState
 import com.dontlistenufeel.app.player.PlaybackUiState
 import com.dontlistenufeel.app.player.RepeatMode
+
+@Composable
+fun DownloadProgressBanner(
+    progress: DownloadProgressState,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!progress.isDownloading) return
+    val pct = (progress.overallProgress * 100f).toInt().coerceIn(0, 100)
+    val headline = if (progress.batchTotal > 0) {
+        val label = progress.batchLabel ?: "Playlist"
+        "Downloading $label (${progress.batchCompleted}/${progress.batchTotal})"
+    } else {
+        "Downloading ${progress.currentTrackTitle ?: "song"}"
+    }
+    val subline = buildString {
+        if (progress.batchTotal > 0 && !progress.currentTrackTitle.isNullOrBlank()) {
+            append(progress.currentTrackTitle)
+            append(" · ")
+        }
+        append(progress.formattedBytesLabel() ?: progress.statusMessage ?: "$pct%")
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        tonalElevation = 3.dp,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = headline,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subline,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = "$pct%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                IconButton(
+                    onClick = onCancel,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Cancel downloads",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { progress.overallProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+            )
+        }
+    }
+}
 
 @Composable
 fun OfflineStatusPill(
@@ -209,6 +297,8 @@ fun NowPlayingSheet(
     onEqBandChange: (Short, Short) -> Unit,
     onEqPresetSelect: (Int) -> Unit,
     onBassBoostChange: (Int) -> Unit,
+    downloadProgress: DownloadProgressState = DownloadProgressState(),
+    isCurrentTrackDownloaded: Boolean = false,
     onDownloadClick: () -> Unit = {},
     onLyricsClick: () -> Unit = {},
 ) {
@@ -329,18 +419,63 @@ fun NowPlayingSheet(
                 }
             }
             Spacer(Modifier.height(14.dp))
+            val isCurrentDownloading = track != null && track.id in downloadProgress.activeTrackIds
+            val currentDownloadFraction = track?.let { downloadProgress.progressForTrack(it.id) } ?: 0f
+            val saved = isCurrentTrackDownloaded || track?.isDownloaded == true
+
+            if (isCurrentDownloading) {
+                val pct = (currentDownloadFraction * 100f).toInt().coerceIn(0, 100)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = downloadProgress.formattedBytesLabel() ?: "Downloading...",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "$pct%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { currentDownloadFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 24.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                IconButton(onClick = onDownloadClick, enabled = track != null) {
-                    Icon(
-                        imageVector = if (track?.isDownloaded == true) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                        contentDescription = "Download",
-                        tint = if (track?.isDownloaded == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                IconButton(onClick = onDownloadClick, enabled = track != null && !isCurrentDownloading) {
+                    if (isCurrentDownloading) {
+                        CircularProgressIndicator(
+                            progress = { currentDownloadFraction },
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.5.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                            contentDescription = if (saved) "Saved" else "Download",
+                            tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 IconButton(onClick = onLyricsClick, enabled = track != null) {
                     Icon(Icons.Rounded.Lyrics, contentDescription = "Live Lyrics")

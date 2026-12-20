@@ -164,7 +164,7 @@ class InnerTubeClient(
             val cleanMime = mimeType.substringBefore(';').trim()
             val ext = when {
                 cleanMime.contains("mp4") -> "m4a"
-                cleanMime.contains("webm") -> "opus"
+                cleanMime.contains("webm") -> "webm"
                 cleanMime.contains("ogg") -> "ogg"
                 else -> "m4a"
             }
@@ -175,6 +175,7 @@ class InnerTubeClient(
                 fileExtension = ext,
                 bitrateBps = bitrate,
                 contentLengthBytes = contentLength,
+                userAgent = ANDROID_VR_USER_AGENT,
                 expiresAtMs = nowMs + ResolvedAudioStream.DEFAULT_TTL_MS,
             )
         }
@@ -348,8 +349,11 @@ class InnerTubeClient(
             "X-YouTube-Client-Version" to "1.20260101.01.00",
         )
 
+        const val ANDROID_VR_USER_AGENT =
+            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+
         private val ANDROID_VR_HEADERS = mapOf(
-            "User-Agent" to "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            "User-Agent" to ANDROID_VR_USER_AGENT,
             "X-YouTube-Client-Name" to "28",
             "X-YouTube-Client-Version" to "1.61.48",
         )

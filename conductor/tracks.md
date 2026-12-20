@@ -27,3 +27,8 @@ Work is executed **one phase at a time**, with verification, review, and a clean
 - [x] **Phase 6: Synced Live Lyrics (LRCLIB), Local JSON Backup/Restore & Release Polish**
   - Track ID: `phase-6-lyrics-backup-polish`
   - Goal: LRCLIB synced lyrics client with local caching and scrolling lyrics view, local JSON backup & restore for playlists/history/settings, README documentation, and final CodeRabbit + Ponytail quality review pass.
+
+- [x] **Phase 7: Download Reliability, Live Progress UI & App Landing Page**
+  - Track ID: `phase-7-download-fixes-landing`
+  - Link: [conductor/tracks/phase-7-download-fixes-landing/index.md](./tracks/phase-7-download-fixes-landing/index.md)
+  - Goal: Fix truncated/corrupt audio downloads via chunked Range fetching + byte/header validation, fix unresponsive playlist downloads, surface live download progress bars across all screens + notifications, publish release APK, and launch the 3-button showcase landing page.

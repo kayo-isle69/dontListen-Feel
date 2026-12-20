@@ -7,6 +7,7 @@ data class ResolvedAudioStream(
     val fileExtension: String,
     val bitrateBps: Int,
     val contentLengthBytes: Long? = null,
+    val userAgent: String? = null,
     val expiresAtMs: Long = System.currentTimeMillis() + DEFAULT_TTL_MS,
 ) {
     fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean = nowMs >= expiresAtMs

@@ -15,9 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 class TempCacheManager(
@@ -35,7 +33,10 @@ class TempCacheManager(
     fun getExistingTempFile(track: TrackEntity): File? {
         val path = track.tempCachePath ?: return null
         val file = File(path)
-        return file.takeIf { it.exists() && it.length() > 0L }
+        if (!file.exists() || file.length() <= 0L) return null
+        if (track.tempCacheBytes > 0L && file.length() != track.tempCacheBytes) return null
+        if (!ChunkedAudioDownloader.isValidAudioContainer(file, file.extension)) return null
+        return file
     }
 
     fun cacheTrackInBackground(
@@ -65,11 +66,12 @@ class TempCacheManager(
     suspend fun ensureTrackCached(
         track: TrackEntity,
         stream: ResolvedAudioStream,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): File = withContext(Dispatchers.IO) {
         getExistingTempFile(track)?.let { return@withContext it }
         inFlight[track.id]?.join()
         getExistingTempFile(track)?.let { return@withContext it }
-        val file = downloadToTemp(track, stream)
+        val file = downloadToTemp(track, stream, onProgress)
         enforceCap(protectedTrackId = track.id)
         file
     }
@@ -113,38 +115,31 @@ class TempCacheManager(
         trackDao.clearAllTempCache()
     }
 
-    private suspend fun downloadToTemp(track: TrackEntity, stream: ResolvedAudioStream): File {
+    private suspend fun downloadToTemp(
+        track: TrackEntity,
+        stream: ResolvedAudioStream,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): File {
         tempDir.mkdirs()
         val safeId = track.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val ext = stream.fileExtension.ifBlank { "m4a" }
         val targetFile = File(tempDir, "$safeId.$ext")
-        val partFile = File(tempDir, "$safeId.$ext.part")
 
-        if (targetFile.exists() && targetFile.length() > 0L) {
-            return targetFile
-        }
+        val expectedBytes = stream.contentLengthBytes?.takeIf { it > 0L }
+        val alreadyComplete = targetFile.exists() &&
+            targetFile.length() > 0L &&
+            (expectedBytes == null || targetFile.length() == expectedBytes) &&
+            ChunkedAudioDownloader.isValidAudioContainer(targetFile, ext)
 
-        val request = Request.Builder()
-            .url(stream.url)
-            .header("User-Agent", "Mozilla/5.0 (Android 14; Mobile) AppleWebKit/537.36")
-            .build()
-
-        okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("Temp cache HTTP ${response.code} for ${track.id}")
-            }
-            val body = response.body ?: throw IOException("Empty temp cache body")
-            body.byteStream().use { input ->
-                partFile.outputStream().use { output ->
-                    input.copyTo(output, bufferSize = 32 * 1024)
-                }
-            }
-        }
-
-        if (targetFile.exists()) targetFile.delete()
-        if (!partFile.renameTo(targetFile)) {
-            partFile.copyTo(targetFile, overwrite = true)
-            partFile.delete()
+        if (!alreadyComplete) {
+            ChunkedAudioDownloader.downloadToFile(
+                okHttpClient = okHttpClient,
+                stream = stream,
+                targetFile = targetFile,
+                onProgress = onProgress,
+            )
+        } else {
+            onProgress(targetFile.length(), targetFile.length())
         }
 
         val existing = trackDao.getById(track.id)
