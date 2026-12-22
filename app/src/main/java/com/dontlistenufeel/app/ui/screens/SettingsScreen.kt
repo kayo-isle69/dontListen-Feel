@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -32,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.dontlistenufeel.app.BuildConfig
+import com.dontlistenufeel.app.data.cloud.AccountUiState
 import com.dontlistenufeel.app.data.prefs.ThemeMode
 import com.dontlistenufeel.app.data.prefs.UserPreferences
 import kotlin.math.roundToInt
@@ -40,8 +43,12 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     prefs: UserPreferences,
+    accountState: AccountUiState = AccountUiState(),
     tempCacheUsedBytes: Long = 0L,
     discoveredLocalFolders: List<String> = emptyList(),
+    onOpenAccount: () -> Unit = {},
+    onSignInWithGoogle: () -> Unit = {},
+    onSignOut: () -> Unit = {},
     onClearTempCache: () -> Unit = {},
     onScanLocalMusic: () -> Unit = {},
     onToggleExcludedFolder: (String) -> Unit = {},
@@ -53,6 +60,7 @@ fun SettingsScreen(
     onClearTempOnExitChange: (Boolean) -> Unit,
     onIncludeLocalOfflineChange: (Boolean) -> Unit,
     onExcludeShortClipsChange: (Boolean) -> Unit,
+    onHeadphoneControlsChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -65,6 +73,59 @@ fun SettingsScreen(
                 text = "Settings",
                 style = MaterialTheme.typography.headlineLarge,
             )
+        }
+
+        // Cloud Account & Taste Profile
+        item {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Account & Cloud Taste Profile", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    if (accountState.isSignedIn) {
+                        Text(
+                            text = accountState.username?.let { "@$it" } ?: accountState.displayName ?: "Signed in",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "${accountState.tasteProfile.listeningPersonality} · ${accountState.email.orEmpty()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FilledTonalButton(onClick = onOpenAccount) { Text("View Taste Profile") }
+                            OutlinedButton(onClick = onSignOut) { Text("Sign Out") }
+                        }
+                    } else {
+                        Text(
+                            text = "Sign in with Google to save your evolving taste profile, favorite artists, and moods securely in the cloud.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = onSignInWithGoogle, enabled = !accountState.isBusy) {
+                            Text("Sign in with Google")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Playback & Headphone / AirPods Controls
+        item {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Playback & Headphone Controls", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    SettingSwitchRow(
+                        title = "AirPods & Headset Controls",
+                        subtitle = "Allow play, pause, next, and previous from AirPods, Bluetooth earbuds, or wired headsets when your phone is locked or in your pocket",
+                        checked = prefs.headphoneControlsEnabled,
+                        onCheckedChange = onHeadphoneControlsChange,
+                    )
+                }
+            }
         }
 
         item {
@@ -229,7 +290,7 @@ fun SettingsScreen(
                     Text("About", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "don't listen u Feel v${BuildConfig.VERSION_NAME} · GPL-3.0 Open Source\n100% client-side streaming, offline continuity & local player.",
+                        text = "Let's Vibe v${BuildConfig.VERSION_NAME} · GPL-3.0 Open Source\nWe don't listen, we feel.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

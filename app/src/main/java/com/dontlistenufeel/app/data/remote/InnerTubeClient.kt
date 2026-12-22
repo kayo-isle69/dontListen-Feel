@@ -21,6 +21,13 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
+data class ArtistCard(
+    val name: String,
+    val artworkUrl: String? = null,
+    val subtitle: String? = null,
+    val browseId: String? = null,
+)
+
 class InnerTubeClient(
     private val okHttpClient: OkHttpClient,
     private val baseUrl: String = DEFAULT_MUSIC_BASE_URL,
@@ -40,13 +47,44 @@ class InnerTubeClient(
         parseTrackItems(root)
     }
 
+    suspend fun searchArtists(query: String): List<ArtistCard> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext emptyList()
+
+        val payload = buildJsonObject {
+            put("context", webRemixContext())
+            put("query", trimmed)
+            put("params", ARTISTS_FILTER_PARAMS)
+        }
+        val root = postJson("$baseUrl/youtubei/v1/search?prettyPrint=false", payload, WEB_REMIX_HEADERS)
+        parseArtistItems(root)
+    }
+
     suspend fun fetchHomeQuickPicks(): List<TrackEntity> = withContext(Dispatchers.IO) {
         val payload = buildJsonObject {
             put("context", webRemixContext())
             put("browseId", "FEmusic_home")
         }
         val root = postJson("$baseUrl/youtubei/v1/browse?prettyPrint=false", payload, WEB_REMIX_HEADERS)
-        parseTrackItems(root).take(24)
+        parseTrackItems(root).take(30)
+    }
+
+    suspend fun fetchExploreTrending(): List<TrackEntity> = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("context", webRemixContext())
+            put("browseId", "FEmusic_charts")
+        }
+        val root = runCatching {
+            postJson("$baseUrl/youtubei/v1/browse?prettyPrint=false", payload, WEB_REMIX_HEADERS)
+        }.getOrElse {
+            val homePayload = buildJsonObject {
+                put("context", webRemixContext())
+                put("browseId", "FEmusic_home")
+            }
+            postJson("$baseUrl/youtubei/v1/browse?prettyPrint=false", homePayload, WEB_REMIX_HEADERS)
+        }
+        val tracks = parseTrackItems(root)
+        if (tracks.isNotEmpty()) tracks.take(30) else searchSongs("top hits global 2026")
     }
 
     suspend fun fetchRadioUpNext(videoId: String): List<TrackEntity> = withContext(Dispatchers.IO) {
@@ -115,6 +153,51 @@ class InnerTubeClient(
             put("hl", "en")
             put("gl", "US")
         }
+    }
+
+    internal fun parseArtistItems(root: JsonElement): List<ArtistCard> {
+        val found = LinkedHashMap<String, ArtistCard>()
+        collectNodes(root) { obj ->
+            obj["musicResponsiveListItemRenderer"]?.asObjectOrNull()?.let { renderer ->
+                parseResponsiveArtistItem(renderer)?.let { artist ->
+                    found.putIfAbsent(artist.name.lowercase(), artist)
+                }
+            }
+            obj["musicCardShelfRenderer"]?.asObjectOrNull()?.let { shelf ->
+                val title = shelf["title"]?.let(::extractRunsText)?.takeIf { it.isNotBlank() }
+                val subtitle = shelf["subtitle"]?.let(::extractRunsText)
+                val thumb = extractBestThumbnail(shelf["thumbnail"])
+                if (title != null && (subtitle == null || subtitle.contains("Artist", ignoreCase = true) || subtitle.contains("subscriber", ignoreCase = true))) {
+                    found.putIfAbsent(title.lowercase(), ArtistCard(name = title, artworkUrl = thumb, subtitle = subtitle))
+                }
+            }
+        }
+        return found.values.toList()
+    }
+
+    private fun parseResponsiveArtistItem(renderer: JsonObject): ArtistCard? {
+        val columns = renderer["flexColumns"]?.asArrayOrNull().orEmpty()
+        val name = columns.getOrNull(0)
+            ?.asObjectOrNull()
+            ?.get("musicResponsiveListItemFlexColumnRenderer")?.asObjectOrNull()
+            ?.get("text")?.let(::extractRunsText)
+            ?.takeIf { it.isNotBlank() } ?: return null
+
+        val subtitle = columns.getOrNull(1)
+            ?.asObjectOrNull()
+            ?.get("musicResponsiveListItemFlexColumnRenderer")?.asObjectOrNull()
+            ?.get("text")?.let(::extractRunsText)
+
+        val browseId = renderer["navigationEndpoint"]?.asObjectOrNull()
+            ?.get("browseEndpoint")?.asObjectOrNull()
+            ?.get("browseId")?.asStringOrNull()
+
+        return ArtistCard(
+            name = name,
+            artworkUrl = extractBestThumbnail(renderer["thumbnail"]),
+            subtitle = subtitle,
+            browseId = browseId,
+        )
     }
 
     internal fun parseTrackItems(root: JsonElement): List<TrackEntity> {
@@ -338,6 +421,7 @@ class InnerTubeClient(
     companion object {
         const val DEFAULT_MUSIC_BASE_URL = "https://music.youtube.com"
         private const val SONGS_FILTER_PARAMS = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
+        private const val ARTISTS_FILTER_PARAMS = "EgWKAQIgAWoKEAkQBRAKEAMQBA%3D%3D"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val DURATION_REGEX = Regex("^\\d{1,2}:\\d{2}(?::\\d{2})?$")
 

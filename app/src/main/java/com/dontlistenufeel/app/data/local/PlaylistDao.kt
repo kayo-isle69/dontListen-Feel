@@ -10,16 +10,16 @@ interface PlaylistDao {
     @Query(
         """
         SELECT p.id, p.name, p.description, p.artworkUrl, p.sourceTag,
-               COUNT(pt.trackId) AS trackCount, p.updatedAt
+               COUNT(pt.trackId) AS trackCount, p.updatedAt, p.lastPlayedAt
         FROM playlists p
         LEFT JOIN playlist_tracks pt ON p.id = pt.playlistId
         GROUP BY p.id
-        ORDER BY p.updatedAt DESC
+        ORDER BY COALESCE(p.lastPlayedAt, p.updatedAt) DESC
         """
     )
     fun observePlaylistSummaries(): Flow<List<PlaylistSummary>>
 
-    @Query("SELECT * FROM playlists ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM playlists ORDER BY COALESCE(lastPlayedAt, updatedAt) DESC")
     suspend fun getAllPlaylists(): List<PlaylistEntity>
 
     @Query("SELECT * FROM playlist_tracks ORDER BY playlistId, position ASC")
@@ -45,8 +45,23 @@ interface PlaylistDao {
     )
     suspend fun getTracksForPlaylistSnapshot(playlistId: String): List<TrackEntity>
 
+    @Query(
+        """
+        SELECT t.artist FROM tracks t
+        INNER JOIN playlist_tracks pt ON t.id = pt.trackId
+        WHERE t.artist IS NOT NULL AND t.artist != '' AND t.artist != 'Unknown Artist'
+        GROUP BY LOWER(t.artist)
+        ORDER BY COUNT(*) DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getTopArtistsAcrossPlaylists(limit: Int = 5): List<String>
+
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun nextPosition(playlistId: String): Int
+
+    @Query("UPDATE playlists SET lastPlayedAt = :playedAt, updatedAt = :playedAt WHERE id = :playlistId")
+    suspend fun markPlaylistPlayed(playlistId: String, playedAt: Long)
 
     @Upsert
     suspend fun upsertPlaylist(playlist: PlaylistEntity)

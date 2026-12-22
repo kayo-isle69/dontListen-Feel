@@ -207,6 +207,49 @@ class InnerTubeClientTest {
     }
 
     @Test
+    fun `searchArtists parses artist card and best thumbnail`() = runTest {
+        val artistJson = """
+            {
+              "contents": {
+                "musicShelfRenderer": {
+                  "contents": [{
+                    "musicResponsiveListItemRenderer": {
+                      "thumbnail": {
+                        "musicThumbnailRenderer": {
+                          "thumbnail": {
+                            "thumbnails": [
+                              { "url": "https://img.example/artist-lg.jpg", "width": 544 }
+                            ]
+                          }
+                        }
+                      },
+                      "flexColumns": [
+                        {
+                          "musicResponsiveListItemFlexColumnRenderer": {
+                            "text": { "runs": [{ "text": "The Weeknd" }] }
+                          }
+                        },
+                        {
+                          "musicResponsiveListItemFlexColumnRenderer": {
+                            "text": { "runs": [{ "text": "Artist • 36M subscribers" }] }
+                          }
+                        }
+                      ]
+                    }
+                  }]
+                }
+              }
+            }
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(artistJson))
+
+        val artists = client.searchArtists("the weeknd")
+        assertEquals(1, artists.size)
+        assertEquals("The Weeknd", artists.first().name)
+        assertEquals("https://img.example/artist-lg.jpg", artists.first().artworkUrl)
+    }
+
+    @Test
     fun `parseDurationToMs handles mm ss, hh mm ss, and invalid inputs`() {
         assertEquals(225_000L, InnerTubeClient.parseDurationToMs("3:45"))
         assertEquals(3_909_000L, InnerTubeClient.parseDurationToMs("1:05:09"))

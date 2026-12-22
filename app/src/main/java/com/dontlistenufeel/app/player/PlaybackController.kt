@@ -1,9 +1,11 @@
 package com.dontlistenufeel.app.player
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -15,6 +17,8 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import com.dontlistenufeel.app.data.cache.TempCacheManager
 import com.dontlistenufeel.app.data.local.TrackDao
 import com.dontlistenufeel.app.data.local.TrackEntity
@@ -22,6 +26,7 @@ import com.dontlistenufeel.app.data.local.TrackSource
 import com.dontlistenufeel.app.data.prefs.UserPreferencesRepository
 import com.dontlistenufeel.app.data.remote.InnerTubeClient
 import com.dontlistenufeel.app.data.repository.MusicRepository
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +41,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import java.io.File
 import java.util.Locale
 
 data class PlaybackUiState(
@@ -49,6 +53,7 @@ data class PlaybackUiState(
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
+    val transportCycleMode: TransportCycleMode = TransportCycleMode.NORMAL,
     val playbackSpeed: Float = 1.0f,
     val sleepTimerRemainingSec: Int? = null,
     val sleepAtEndOfTrack: Boolean = false,
@@ -98,9 +103,13 @@ class PlaybackController(
     private val _uiState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
 
+    var onTasteSignal: ((eventType: String, track: TrackEntity, durationMs: Long) -> Unit)? = null
+
     private var playJob: Job? = null
     private var eagerCacheJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var consecutiveErrors = 0
 
     val exoPlayer: ExoPlayer by lazy {
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)
@@ -115,6 +124,8 @@ class PlaybackController(
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
+            // Keep CPU & Wi-Fi awake while playing in background/screen-off/offline
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
             .also { player ->
                 player.addListener(playerListener)
@@ -125,6 +136,7 @@ class PlaybackController(
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) consecutiveErrors = 0
             _uiState.update { it.copy(isPlaying = isPlaying) }
         }
 
@@ -136,6 +148,12 @@ class PlaybackController(
                 )
             }
             if (playbackState == Player.STATE_ENDED) {
+                val finishedTrack = queueManager.state.currentTrack
+                val listenedMs = exoPlayer.duration.takeIf { it > 0L } ?: _uiState.value.positionMs
+                if (finishedTrack != null) {
+                    val event = if (queueManager.state.repeatMode == RepeatMode.ONE) "repeat" else "play"
+                    onTasteSignal?.invoke(event, finishedTrack, listenedMs)
+                }
                 if (_uiState.value.sleepAtEndOfTrack) {
                     _uiState.update { it.copy(sleepAtEndOfTrack = false, isPlaying = false) }
                     exoPlayer.pause()
@@ -151,8 +169,21 @@ class PlaybackController(
 
         override fun onPlayerError(error: PlaybackException) {
             val track = queueManager.state.currentTrack
+            consecutiveErrors++
             if (!connectivityMonitor.isOnline.value) {
-                startOfflineFlow(excludeTrackId = track?.id)
+                if (consecutiveErrors <= 3) {
+                    startOfflineFlow(excludeTrackId = track?.id)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isPlaying = false,
+                            isBuffering = false,
+                            errorMessage = "Could not play offline track.",
+                        )
+                    }
+                }
+            } else if (consecutiveErrors <= 2 && queueManager.state.items.size > 1) {
+                skipToNext(userInitiated = false)
             } else {
                 _uiState.update {
                     it.copy(
@@ -204,13 +235,28 @@ class PlaybackController(
         }
     }
 
-    fun togglePlayPause() {
-        if (exoPlayer.isPlaying) {
-            exoPlayer.pause()
-        } else if (exoPlayer.mediaItemCount > 0) {
+    fun resume() {
+        ensurePlaybackServiceBound()
+        if (exoPlayer.mediaItemCount > 0) {
             exoPlayer.play()
         } else if (queueManager.state.currentTrack != null) {
             loadAndPlayCurrent()
+        } else {
+            startOfflineFlow()
+        }
+    }
+
+    fun pause() {
+        if (exoPlayer.isPlaying || exoPlayer.playWhenReady) {
+            exoPlayer.pause()
+        }
+    }
+
+    fun togglePlayPause() {
+        if (exoPlayer.isPlaying) {
+            pause()
+        } else {
+            resume()
         }
     }
 
@@ -229,6 +275,14 @@ class PlaybackController(
     }
 
     fun skipToNext(userInitiated: Boolean = true) {
+        if (userInitiated) {
+            val current = queueManager.state.currentTrack
+            val playedMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            if (current != null && playedMs in 1_000L..SKIP_THRESHOLD_MS) {
+                onTasteSignal?.invoke("skip", current, playedMs)
+            }
+        }
+
         val nextIndex = queueManager.computeNextIndex(userInitiated)
         if (nextIndex != null) {
             queueManager.selectIndex(nextIndex)
@@ -312,6 +366,11 @@ class PlaybackController(
         syncQueueToState()
     }
 
+    fun cycleTransportMode() {
+        queueManager.cycleTransportMode()
+        syncQueueToState()
+    }
+
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.5f, 2.5f)
         exoPlayer.setPlaybackSpeed(clamped)
@@ -344,6 +403,15 @@ class PlaybackController(
         _uiState.update { it.copy(sleepTimerRemainingSec = null, sleepAtEndOfTrack = enabled) }
     }
 
+    fun ensurePlaybackServiceBound() {
+        if (controllerFuture == null) {
+            runCatching {
+                val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
+                controllerFuture = MediaController.Builder(appContext, token).buildAsync()
+            }
+        }
+    }
+
     private fun loadAndPlayCurrent() {
         val target = queueManager.state.currentTrack ?: return
         playJob?.cancel()
@@ -369,6 +437,7 @@ class PlaybackController(
                     val badge = if (_uiState.value.isOfflineFlowActive) "Offline · Playing cached vibe" else "Downloaded"
                     startExoPlayer(hydrated, Uri.parse(downloadedUri), badge)
                     repository.recordPlay(hydrated)
+                    onTasteSignal?.invoke("play", hydrated, 0L)
                     return@launch
                 }
 
@@ -377,6 +446,7 @@ class PlaybackController(
                     val badge = if (_uiState.value.isOfflineFlowActive) "Offline · Playing cached vibe" else "On Device"
                     startExoPlayer(hydrated, Uri.parse(hydrated.localUri), badge)
                     repository.recordPlay(hydrated)
+                    onTasteSignal?.invoke("play", hydrated, 0L)
                     return@launch
                 }
 
@@ -390,6 +460,7 @@ class PlaybackController(
                     }
                     startExoPlayer(hydrated, Uri.fromFile(cachedFile), badge)
                     repository.recordPlay(hydrated)
+                    onTasteSignal?.invoke("play", hydrated, 0L)
                     return@launch
                 }
 
@@ -417,6 +488,7 @@ class PlaybackController(
 
                 val persisted = repository.recordPlay(hydrated)
                 startExoPlayer(persisted, Uri.parse(stream.url), "Streaming · Caching in background")
+                onTasteSignal?.invoke("play", persisted, 0L)
 
                 // Signature feature: after 3 seconds of playback, download full track into LRU temp cache
                 eagerCacheJob = scope.launch {
@@ -447,7 +519,6 @@ class PlaybackController(
     }
 
     private fun startExoPlayer(track: TrackEntity, uri: Uri, badge: String) {
-        ensurePlaybackServiceStarted()
         val metadata = MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.artist)
@@ -463,9 +534,12 @@ class PlaybackController(
             .setMediaMetadata(metadata)
             .build()
 
+        // Populate and arm ExoPlayer BEFORE starting foreground service so MediaSessionService
+        // immediately posts its foreground notification without risking ForegroundServiceDidNotStartInTimeException.
         exoPlayer.setMediaItem(mediaItem)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
+        ensurePlaybackServiceStarted()
         _uiState.update {
             it.copy(
                 currentTrack = track,
@@ -476,9 +550,12 @@ class PlaybackController(
     }
 
     private fun ensurePlaybackServiceStarted() {
+        ensurePlaybackServiceBound()
+        val intent = Intent(appContext, PlaybackService::class.java)
         runCatching {
-            val intent = Intent(appContext, PlaybackService::class.java)
-            appContext.startService(intent)
+            ContextCompat.startForegroundService(appContext, intent)
+        }.onFailure {
+            runCatching { appContext.startService(intent) }
         }
     }
 
@@ -491,6 +568,7 @@ class PlaybackController(
                 currentIndex = q.currentIndex,
                 shuffleEnabled = q.shuffleEnabled,
                 repeatMode = q.repeatMode,
+                transportCycleMode = q.transportCycleMode,
             )
         }
     }
@@ -510,5 +588,6 @@ class PlaybackController(
 
     companion object {
         private const val TEMP_CACHE_TRIGGER_DELAY_MS = 3_000L
+        private const val SKIP_THRESHOLD_MS = 25_000L
     }
 }

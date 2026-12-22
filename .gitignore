@@ -28,3 +28,9 @@ keystore.properties
 # Logs & temporary files
 *.log
 tmp/
+
+# Backend dependencies & secrets
+node_modules/
+.vercel/
+.env
+.env.*

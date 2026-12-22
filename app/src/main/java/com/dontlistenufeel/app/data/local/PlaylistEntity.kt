@@ -16,6 +16,7 @@ data class PlaylistEntity(
     val sourceTag: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    val lastPlayedAt: Long? = null,
 )
 
 @Serializable
@@ -53,4 +54,5 @@ data class PlaylistSummary(
     val sourceTag: String?,
     val trackCount: Int,
     val updatedAt: Long,
+    val lastPlayedAt: Long? = null,
 )

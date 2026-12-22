@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowRightAlt
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bedtime
@@ -25,13 +28,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.OfflineBolt
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
@@ -68,7 +72,7 @@ import androidx.compose.ui.unit.dp
 import com.dontlistenufeel.app.data.download.DownloadProgressState
 import com.dontlistenufeel.app.player.AudioEffectsState
 import com.dontlistenufeel.app.player.PlaybackUiState
-import com.dontlistenufeel.app.player.RepeatMode
+import com.dontlistenufeel.app.player.TransportCycleMode
 
 @Composable
 fun DownloadProgressBanner(
@@ -238,7 +242,7 @@ fun MiniPlayerBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = track?.artist ?: "Tap any song to stream & auto-cache",
+                        text = track?.artist ?: "We don't listen, we feel.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
                         maxLines = 1,
@@ -285,8 +289,9 @@ fun NowPlayingSheet(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Float) -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
+    onCycleTransportMode: () -> Unit,
+    isCurrentTrackLiked: Boolean = false,
+    onToggleLike: () -> Unit = {},
     onPlaybackSpeedChange: (Float) -> Unit,
     onSleepTimerMinutes: (Int?) -> Unit,
     onSleepEndOfTrack: (Boolean) -> Unit,
@@ -313,12 +318,13 @@ fun NowPlayingSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 10.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AssistChip(
@@ -338,175 +344,191 @@ fun NowPlayingSheet(
                     text = state.errorMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
+
+            // Edge-to-edge full-width square cover art (ContentScale.Crop prevents any stretching)
             TrackArtwork(
                 artworkUrl = track?.artworkUrl,
                 contentDescription = "Album artwork",
                 modifier = Modifier
-                    .fillMaxWidth(0.76f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
                     .aspectRatio(1f),
-                cornerRadius = 28.dp,
-                fallbackIconSize = 72.dp,
+                cornerRadius = 20.dp,
+                fallbackIconSize = 92.dp,
             )
-            Spacer(Modifier.height(20.dp))
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = track?.title ?: "Nothing playing yet",
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = track?.artist ?: "Pick a song to begin",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Slider(
-                value = state.progress,
-                onValueChange = onSeek,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(state.elapsedLabel, style = MaterialTheme.typography.labelLarge)
-                Text(state.durationLabel, style = MaterialTheme.typography.labelLarge)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onToggleShuffle) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = if (state.shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = onPrevious) {
-                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(34.dp))
-                }
-                FilledIconButton(
-                    onClick = onTogglePlay,
-                    modifier = Modifier.size(64.dp),
-                    shape = CircleShape,
-                ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
-                IconButton(onClick = onNext) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(34.dp))
-                }
-                IconButton(onClick = onCycleRepeat) {
-                    Icon(
-                        imageVector = if (state.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                        contentDescription = "Repeat",
-                        tint = if (state.repeatMode != RepeatMode.OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            val isCurrentDownloading = track != null && track.id in downloadProgress.activeTrackIds
-            val currentDownloadFraction = track?.let { downloadProgress.progressForTrack(it.id) } ?: 0f
-            val saved = isCurrentTrackDownloaded || track?.isDownloaded == true
 
-            if (isCurrentDownloading) {
-                val pct = (currentDownloadFraction * 100f).toInt().coerceIn(0, 100)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = downloadProgress.formattedBytesLabel() ?: "Downloading...",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = "$pct%",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { currentDownloadFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                    )
-                }
-            }
-
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 24.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                IconButton(onClick = onDownloadClick, enabled = track != null && !isCurrentDownloading) {
-                    if (isCurrentDownloading) {
-                        CircularProgressIndicator(
-                            progress = { currentDownloadFraction },
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.5.dp,
-                        )
-                    } else {
+                Spacer(Modifier.height(18.dp))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = track?.title ?: "Nothing playing yet",
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = track?.artist ?: "Pick a song to feel the vibe",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Slider(
+                    value = state.progress,
+                    onValueChange = onSeek,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(state.elapsedLabel, style = MaterialTheme.typography.labelLarge)
+                    Text(state.durationLabel, style = MaterialTheme.typography.labelLarge)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val (modeIcon, modeLabel, modeActive) = when (state.transportCycleMode) {
+                        TransportCycleMode.NORMAL -> Triple(Icons.AutoMirrored.Rounded.ArrowRightAlt, "Normal order", false)
+                        TransportCycleMode.SHUFFLE -> Triple(Icons.Rounded.Shuffle, "Shuffle on", true)
+                        TransportCycleMode.REPEAT_ONE -> Triple(Icons.Rounded.RepeatOne, "Repeat song", true)
+                    }
+                    IconButton(onClick = onCycleTransportMode) {
                         Icon(
-                            imageVector = if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                            contentDescription = if (saved) "Saved" else "Download",
-                            tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            imageVector = modeIcon,
+                            contentDescription = modeLabel,
+                            tint = if (modeActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = onPrevious) {
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(34.dp))
+                    }
+                    FilledIconButton(
+                        onClick = onTogglePlay,
+                        modifier = Modifier.size(64.dp),
+                        shape = CircleShape,
+                    ) {
+                        Icon(
+                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (state.isPlaying) "Pause" else "Play",
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                    IconButton(onClick = onNext) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(34.dp))
+                    }
+                    IconButton(onClick = onToggleLike, enabled = track != null) {
+                        Icon(
+                            imageVector = if (isCurrentTrackLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (isCurrentTrackLiked) "Unlike song" else "Like song",
+                            tint = if (isCurrentTrackLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                IconButton(onClick = onLyricsClick, enabled = track != null) {
-                    Icon(Icons.Rounded.Lyrics, contentDescription = "Live Lyrics")
+                Spacer(Modifier.height(10.dp))
+
+                val isCurrentDownloading = track != null && track.id in downloadProgress.activeTrackIds
+                val currentDownloadFraction = track?.let { downloadProgress.progressForTrack(it.id) } ?: 0f
+                val saved = isCurrentTrackDownloaded || track?.isDownloaded == true
+
+                if (isCurrentDownloading) {
+                    val pct = (currentDownloadFraction * 100f).toInt().coerceIn(0, 100)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = downloadProgress.formattedBytesLabel() ?: "Downloading...",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "$pct%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { currentDownloadFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                        )
+                    }
                 }
-                IconButton(onClick = { showSpeedDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Speed,
-                        contentDescription = "Playback speed",
-                        tint = if (state.playbackSpeed != 1.0f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = { showSleepDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Bedtime,
-                        contentDescription = "Sleep timer",
-                        tint = if (state.sleepTimerRemainingSec != null || state.sleepAtEndOfTrack) {
-                            MaterialTheme.colorScheme.primary
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    IconButton(onClick = onDownloadClick, enabled = track != null && !isCurrentDownloading) {
+                        if (isCurrentDownloading) {
+                            CircularProgressIndicator(
+                                progress = { currentDownloadFraction },
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.5.dp,
+                            )
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-                IconButton(onClick = { showEqDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Equalizer,
-                        contentDescription = "Equalizer",
-                        tint = if (effectsState.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = { showQueueDialog = true }) {
-                    Icon(Icons.Rounded.QueueMusic, contentDescription = "Queue")
+                            Icon(
+                                imageVector = if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                contentDescription = if (saved) "Saved" else "Download",
+                                tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    IconButton(onClick = onLyricsClick, enabled = track != null) {
+                        Icon(Icons.Rounded.Lyrics, contentDescription = "Live Lyrics")
+                    }
+                    IconButton(onClick = { showSpeedDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Speed,
+                            contentDescription = "Playback speed",
+                            tint = if (state.playbackSpeed != 1.0f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { showSleepDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bedtime,
+                            contentDescription = "Sleep timer",
+                            tint = if (state.sleepTimerRemainingSec != null || state.sleepAtEndOfTrack) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                    IconButton(onClick = { showEqDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Equalizer,
+                            contentDescription = "Equalizer",
+                            tint = if (effectsState.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { showQueueDialog = true }) {
+                        Icon(Icons.Rounded.QueueMusic, contentDescription = "Queue")
+                    }
                 }
             }
         }

@@ -20,6 +20,9 @@ data class UserPreferences(
     val excludeShortLocalClips: Boolean = true,
     val minLocalDurationSec: Int = DEFAULT_MIN_LOCAL_DURATION_SEC,
     val excludedLocalFolders: Set<String> = emptySet(),
+    val headphoneControlsEnabled: Boolean = true,
+    val cachedUsername: String? = null,
+    val onboardingCompleted: Boolean = false,
 ) {
     val tempCacheCapBytes: Long
         get() = clampTempCacheMb(tempCacheCapMb).toLong() * 1024L * 1024L

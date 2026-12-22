@@ -1,4 +1,4 @@
-# DESIGN.md — don't listen u Feel (Landing Page & Brand Visual System)
+# DESIGN.md — Let's Vibe ("We don't listen, we feel.")
 
 > Adapted from `awesome-design-md` Suno listening-room design language (`getdesign.md` — third-party analysis, not affiliated with Suno; `https://getdesign.md/design-md/suno`, `https://getdesign.md/license`).
 
@@ -28,6 +28,7 @@ A dark, intimate listening-room interface where warm ivory pill buttons and an e
 
 ## 4. Component Rules
 - **Primary CTA (Download App):** Full pill (`9999px`), `#f7f4ef` fill, `#101012` bold text, subtle warm lift on hover.
+- **Update CTA (Dotted Pill beside Download):** Compact pill (`9999px`), `1.5px dotted rgba(247, 244, 239, 0.45)`, subtle translucent fill, triggers in-place update package download.
 - **Secondary CTA (See Project):** Full pill (`9999px`), `#1c1c1f` surface, `1px solid #303032` hairline, `#f7f4ef` text.
 - **Support CTA (Buy Me a Coffee):** Full pill (`9999px`), `#1c1c1f` surface with warm coral/amber tint border (`rgba(230, 97, 33, 0.45)`) and warm hover glow.
 - **App Showcase Card:** `#19191b` surface, `24px` radius, `1px solid #303032`, deep ambient shadow (`0 28px 80px rgba(0, 0, 0, 0.65)`).

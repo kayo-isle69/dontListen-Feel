@@ -13,7 +13,7 @@ enum class Destination(
     val icon: ImageVector,
 ) {
     HOME("home", "Home", Icons.Rounded.Home),
-    SEARCH("search", "Search", Icons.Rounded.Search),
+    SEARCH("search", "Let's vibe", Icons.Rounded.Search),
     LIBRARY("library", "Library", Icons.Rounded.LibraryMusic),
     SETTINGS("settings", "Settings", Icons.Rounded.Settings),
 }

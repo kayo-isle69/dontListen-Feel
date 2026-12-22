@@ -15,6 +15,18 @@ enum class RepeatMode {
     }
 }
 
+enum class TransportCycleMode {
+    NORMAL,
+    SHUFFLE,
+    REPEAT_ONE;
+
+    fun next(): TransportCycleMode = when (this) {
+        NORMAL -> SHUFFLE
+        SHUFFLE -> REPEAT_ONE
+        REPEAT_ONE -> NORMAL
+    }
+}
+
 data class QueueState(
     val items: List<TrackEntity> = emptyList(),
     val currentIndex: Int = -1,
@@ -23,6 +35,13 @@ data class QueueState(
 ) {
     val currentTrack: TrackEntity?
         get() = items.getOrNull(currentIndex)
+
+    val transportCycleMode: TransportCycleMode
+        get() = when {
+            repeatMode == RepeatMode.ONE -> TransportCycleMode.REPEAT_ONE
+            shuffleEnabled -> TransportCycleMode.SHUFFLE
+            else -> TransportCycleMode.NORMAL
+        }
 }
 
 class PlaybackQueueManager(
@@ -111,6 +130,16 @@ class PlaybackQueueManager(
 
     fun cycleRepeatMode(): QueueState {
         state = state.copy(repeatMode = state.repeatMode.next())
+        return state
+    }
+
+    /** Cycles Normal -> Shuffle -> Repeat Song -> Normal for the Now Playing left button. */
+    fun cycleTransportMode(): QueueState {
+        state = when (state.transportCycleMode.next()) {
+            TransportCycleMode.NORMAL -> state.copy(shuffleEnabled = false, repeatMode = RepeatMode.OFF)
+            TransportCycleMode.SHUFFLE -> state.copy(shuffleEnabled = true, repeatMode = RepeatMode.OFF)
+            TransportCycleMode.REPEAT_ONE -> state.copy(shuffleEnabled = false, repeatMode = RepeatMode.ONE)
+        }
         return state
     }
 

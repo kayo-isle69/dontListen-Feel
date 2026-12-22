@@ -32,3 +32,8 @@ Work is executed **one phase at a time**, with verification, review, and a clean
   - Track ID: `phase-7-download-fixes-landing`
   - Link: [conductor/tracks/phase-7-download-fixes-landing/index.md](./tracks/phase-7-download-fixes-landing/index.md)
   - Goal: Fix truncated/corrupt audio downloads via chunked Range fetching + byte/header validation, fix unresponsive playlist downloads, surface live download progress bars across all screens + notifications, publish release APK, and launch the 3-button showcase landing page.
+
+- [x] **Phase 8: Let's Vibe Rebrand, Background & Headset Reliability, Feed Revamp & Cloud Taste Profile**
+  - Track ID: `phase-8-lets-vibe`
+  - Link: [conductor/tracks/phase-8-lets-vibe/index.md](./tracks/phase-8-lets-vibe/index.md)
+  - Goal: Fix background process survival & AirPods/headset controls, add notification/lock-screen media player, upgrade Now Playing, redesign Home/Search ("Let's vibe")/Library, rebrand to Let's Vibe (*"We don't listen, we feel."*), wire Firebase Auth (Google Sign-In) + Neon Postgres via a secure Vercel backend for cloud taste profiles, and add the dotted Update button to the website.

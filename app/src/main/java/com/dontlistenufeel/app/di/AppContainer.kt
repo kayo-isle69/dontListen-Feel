@@ -3,6 +3,9 @@ package com.dontlistenufeel.app.di
 import android.content.Context
 import com.dontlistenufeel.app.data.backup.BackupManager
 import com.dontlistenufeel.app.data.cache.TempCacheManager
+import com.dontlistenufeel.app.data.cloud.AccountProfileManager
+import com.dontlistenufeel.app.data.cloud.CloudApiClient
+import com.dontlistenufeel.app.data.cloud.TasteEventPayload
 import com.dontlistenufeel.app.data.download.DownloadManager
 import com.dontlistenufeel.app.data.importer.SpotifyPlaylistImporter
 import com.dontlistenufeel.app.data.importer.SpotifyPlaylistParser
@@ -29,6 +32,9 @@ class AppContainer(context: Context) {
     val playlistDao by lazy { database.playlistDao() }
     val historyDao by lazy { database.historyDao() }
     val lyricsDao by lazy { database.lyricsDao() }
+    val searchHistoryDao by lazy { database.searchHistoryDao() }
+    val followedArtistDao by lazy { database.followedArtistDao() }
+    val likedTrackDao by lazy { database.likedTrackDao() }
 
     val preferencesRepository: UserPreferencesRepository by lazy {
         UserPreferencesRepository(appContext)
@@ -62,8 +68,24 @@ class AppContainer(context: Context) {
             trackDao = trackDao,
             playlistDao = playlistDao,
             historyDao = historyDao,
+            searchHistoryDao = searchHistoryDao,
+            followedArtistDao = followedArtistDao,
+            likedTrackDao = likedTrackDao,
             innerTubeClient = innerTubeClient,
             streamResolver = streamResolver,
+        )
+    }
+
+    val cloudApiClient: CloudApiClient by lazy {
+        CloudApiClient(okHttpClient = okHttpClient)
+    }
+
+    val accountProfileManager: AccountProfileManager by lazy {
+        AccountProfileManager(
+            context = appContext,
+            cloudApiClient = cloudApiClient,
+            preferencesRepository = preferencesRepository,
+            musicRepository = musicRepository,
         )
     }
 
@@ -142,6 +164,18 @@ class AppContainer(context: Context) {
             preferencesRepository = preferencesRepository,
             connectivityMonitor = connectivityMonitor,
             audioEffectsController = audioEffectsController,
-        )
+        ).also { controller ->
+            controller.onTasteSignal = { eventType, track, durationMs ->
+                accountProfileManager.recordTasteSignal(
+                    TasteEventPayload(
+                        eventType = eventType,
+                        artist = track.artist,
+                        title = track.title,
+                        artworkUrl = track.artworkUrl,
+                        durationMs = durationMs,
+                    )
+                )
+            }
+        }
     }
 }

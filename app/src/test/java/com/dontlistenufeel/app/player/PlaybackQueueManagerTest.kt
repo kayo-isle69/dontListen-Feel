@@ -1,8 +1,11 @@
 package com.dontlistenufeel.app.player
 
+import android.view.KeyEvent
 import com.dontlistenufeel.app.data.local.TrackEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
@@ -49,5 +52,34 @@ class PlaybackQueueManagerTest {
         qm.cycleRepeatMode()
         assertEquals(RepeatMode.ONE, qm.state.repeatMode)
         assertEquals(1, qm.computeNextIndex(userInitiated = false))
+    }
+
+    @Test
+    fun `cycleTransportMode switches cleanly between normal, shuffle, and repeat song`() {
+        val qm = PlaybackQueueManager(Random(1))
+        assertEquals(TransportCycleMode.NORMAL, qm.state.transportCycleMode)
+
+        qm.cycleTransportMode()
+        assertEquals(TransportCycleMode.SHUFFLE, qm.state.transportCycleMode)
+        assertTrue(qm.state.shuffleEnabled)
+        assertEquals(RepeatMode.OFF, qm.state.repeatMode)
+
+        qm.cycleTransportMode()
+        assertEquals(TransportCycleMode.REPEAT_ONE, qm.state.transportCycleMode)
+        assertFalse(qm.state.shuffleEnabled)
+        assertEquals(RepeatMode.ONE, qm.state.repeatMode)
+
+        qm.cycleTransportMode()
+        assertEquals(TransportCycleMode.NORMAL, qm.state.transportCycleMode)
+        assertFalse(qm.state.shuffleEnabled)
+        assertEquals(RepeatMode.OFF, qm.state.repeatMode)
+    }
+
+    @Test
+    fun `headphone button policy blocks media keys only when toggle is off`() {
+        assertFalse(HeadphoneButtonPolicy.shouldBlockMediaKeyEvent(true, KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertTrue(HeadphoneButtonPolicy.shouldBlockMediaKeyEvent(false, KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertTrue(HeadphoneButtonPolicy.shouldBlockMediaKeyEvent(false, KeyEvent.KEYCODE_HEADSETHOOK))
+        assertFalse(HeadphoneButtonPolicy.shouldBlockMediaKeyEvent(false, KeyEvent.KEYCODE_VOLUME_UP))
     }
 }

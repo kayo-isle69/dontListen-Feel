@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">don\'t listen u Feel</string>
+    <string name="app_name">Let\'s Vibe</string>
+    <string name="app_tagline">We don\'t listen, we feel.</string>
+    <string name="playback_channel_name">Let\'s Vibe Playback</string>
 </resources>

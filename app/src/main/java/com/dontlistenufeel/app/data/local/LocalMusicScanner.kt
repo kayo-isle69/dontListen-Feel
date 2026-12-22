@@ -14,10 +14,28 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 data class LocalScanSummary(
+    val previousCount: Int = 0,
+    val newFoundCount: Int = 0,
     val scannedCount: Int = 0,
     val discoveredFolders: List<String> = emptyList(),
     val isScanning: Boolean = false,
-)
+    val hasCompletedScan: Boolean = false,
+) {
+    val totalCount: Int
+        get() = scannedCount
+
+    fun formattedReport(): String =
+        "Had $previousCount songs · Found $newFoundCount new · Total: $totalCount"
+}
+
+object LocalScanDeltaCalculator {
+    fun compute(existingIds: Set<String>, freshIds: Set<String>): Triple<Int, Int, Int> {
+        val previous = existingIds.size
+        val newlyFound = (freshIds - existingIds).size
+        val total = freshIds.size
+        return Triple(previous, newlyFound, total)
+    }
+}
 
 class LocalMusicScanner(
     context: Context,
@@ -146,6 +164,11 @@ class LocalMusicScanner(
             // Preserve lastPlayedAt for existing local tracks and prune deleted files
             val existingLocalIds = trackDao.getTrackIdsBySource(TrackSource.LOCAL_DEVICE).toHashSet()
             val newIds = discoveredTracks.map { it.id }.toHashSet()
+            val (previousCount, newFoundCount, totalCount) = LocalScanDeltaCalculator.compute(
+                existingIds = existingLocalIds,
+                freshIds = newIds,
+            )
+
             val toDelete = (existingLocalIds - newIds).toList()
             if (toDelete.isNotEmpty()) {
                 trackDao.deleteByIds(toDelete)
@@ -163,9 +186,12 @@ class LocalMusicScanner(
             }
 
             val summary = LocalScanSummary(
-                scannedCount = discoveredTracks.size,
+                previousCount = previousCount,
+                newFoundCount = newFoundCount,
+                scannedCount = totalCount,
                 discoveredFolders = allFolders.sorted(),
                 isScanning = false,
+                hasCompletedScan = true,
             )
             _scanSummary.value = summary
             summary

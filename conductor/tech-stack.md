@@ -37,5 +37,11 @@
 - **Spotify Playlist Importer:** Public Spotify playlist embed/web parser + standard CSV/Exportify parser -> InnerTube track matcher
 - **Lyrics Provider:** Public **LRCLIB** REST API (`https://lrclib.net/api/get`)
 
+## Accounts & Cloud Personalization (Phase 8 — Optional Sign-In)
+- **Authentication:** Firebase Authentication (Google Sign-In via Android Credential Manager `androidx.credentials` + `googleid`, Firebase project `lets-vibe-app-1c2aa`)
+- **Cloud Database:** Neon Serverless Postgres (`lets_vibe` database), keyed by `firebase_uid` + unique `@username`
+- **Secure API Backend:** Lightweight Vercel serverless API (`backend/`) using `@neondatabase/serverless` + cryptographic Firebase ID token verification via Google JWKS (`jose`) — zero database credentials ever shipped inside the Android APK
+
 ## Testing
-- **JVM Unit Tests:** JUnit 4/5, Kotlinx Coroutines Test, OkHttp MockWebServer (verifying parsers, LRU cache eviction/promotion, offline shuffle, Spotify matching, backup JSON round-trip)
+- **JVM Unit Tests:** JUnit 4/5, Kotlinx Coroutines Test, OkHttp MockWebServer (verifying parsers, LRU cache eviction/promotion, offline shuffle, Spotify matching, backup JSON round-trip, taste profile scoring, playback mode cycling)
+- **Backend Tests:** Node `node:test` unit tests verifying Firebase JWT validation, username normalization, and taste profile aggregation

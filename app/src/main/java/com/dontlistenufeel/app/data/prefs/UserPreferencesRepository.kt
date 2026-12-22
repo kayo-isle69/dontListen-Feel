@@ -40,6 +40,9 @@ class UserPreferencesRepository(context: Context) {
                     prefs[KEY_MIN_LOCAL_DURATION_SEC] ?: UserPreferences.DEFAULT_MIN_LOCAL_DURATION_SEC
                 ),
                 excludedLocalFolders = prefs[KEY_EXCLUDED_LOCAL_FOLDERS] ?: emptySet(),
+                headphoneControlsEnabled = prefs[KEY_HEADPHONE_CONTROLS_ENABLED] ?: true,
+                cachedUsername = prefs[KEY_CACHED_USERNAME],
+                onboardingCompleted = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
             )
         }
 
@@ -67,6 +70,21 @@ class UserPreferencesRepository(context: Context) {
         dataStore.edit { it[KEY_EXCLUDE_SHORT_CLIPS] = enabled }
     }
 
+    suspend fun setHeadphoneControlsEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_HEADPHONE_CONTROLS_ENABLED] = enabled }
+    }
+
+    suspend fun setCachedUsername(username: String?) {
+        dataStore.edit { prefs ->
+            if (username.isNullOrBlank()) prefs.remove(KEY_CACHED_USERNAME)
+            else prefs[KEY_CACHED_USERNAME] = username.trim()
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        dataStore.edit { it[KEY_ONBOARDING_COMPLETED] = completed }
+    }
+
     suspend fun toggleExcludedLocalFolder(folderName: String) {
         val cleaned = folderName.trim()
         if (cleaned.isEmpty()) return
@@ -85,5 +103,8 @@ class UserPreferencesRepository(context: Context) {
         private val KEY_EXCLUDE_SHORT_CLIPS = booleanPreferencesKey("exclude_short_clips")
         private val KEY_MIN_LOCAL_DURATION_SEC = intPreferencesKey("min_local_duration_sec")
         private val KEY_EXCLUDED_LOCAL_FOLDERS = stringSetPreferencesKey("excluded_local_folders")
+        private val KEY_HEADPHONE_CONTROLS_ENABLED = booleanPreferencesKey("headphone_controls_enabled")
+        private val KEY_CACHED_USERNAME = stringPreferencesKey("cached_username")
+        private val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 }
