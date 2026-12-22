@@ -62,6 +62,7 @@ import com.dontlistenufeel.app.ui.screens.SettingsScreen
 import com.dontlistenufeel.app.ui.screens.SpotifyImportSheet
 import com.dontlistenufeel.app.ui.theme.DontListenTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
@@ -189,10 +190,19 @@ private fun DontListenRoot(
         navigateToDestination(Destination.SEARCH)
     }
 
-    fun triggerGoogleSignIn() {
+    fun triggerGoogleSignIn(useBrowserDirectly: Boolean = false) {
         val hostActivity = activity ?: return
+        // Dismiss any open ModalBottomSheet first so its Dialog window never blocks Google's account picker
+        val wasSheetOpen = showAccountSheet
+        showAccountSheet = false
         scope.launch {
-            accountManager.signInWithGoogle(hostActivity)
+            if (wasSheetOpen) delay(160L)
+            val result = if (useBrowserDirectly) {
+                accountManager.signInWithGoogleBrowser(hostActivity)
+            } else {
+                accountManager.signInWithGoogle(hostActivity)
+            }
+            result
                 .onSuccess {
                     snackbarHostState.showSnackbar("Signed in to Let's Vibe!")
                 }
@@ -436,7 +446,8 @@ private fun DontListenRoot(
                             tempCacheUsedBytes = tempCacheUsedBytes,
                             discoveredLocalFolders = localScanSummary.discoveredFolders,
                             onOpenAccount = { showAccountSheet = true },
-                            onSignInWithGoogle = { triggerGoogleSignIn() },
+                            onSignInWithGoogle = { triggerGoogleSignIn(useBrowserDirectly = false) },
+                            onSignInWithBrowser = { triggerGoogleSignIn(useBrowserDirectly = true) },
                             onSignOut = {
                                 scope.launch {
                                     accountManager.signOut()
@@ -619,7 +630,8 @@ private fun DontListenRoot(
                 AccountProfileSheet(
                     accountState = accountState,
                     onDismiss = { showAccountSheet = false },
-                    onSignInWithGoogle = { triggerGoogleSignIn() },
+                    onSignInWithGoogle = { triggerGoogleSignIn(useBrowserDirectly = false) },
+                    onSignInWithBrowser = { triggerGoogleSignIn(useBrowserDirectly = true) },
                     onSignOut = {
                         showAccountSheet = false
                         scope.launch {

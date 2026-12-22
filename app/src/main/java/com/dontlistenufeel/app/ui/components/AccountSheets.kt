@@ -49,6 +49,7 @@ fun AccountProfileSheet(
     accountState: AccountUiState,
     onDismiss: () -> Unit,
     onSignInWithGoogle: () -> Unit,
+    onSignInWithBrowser: () -> Unit = onSignInWithGoogle,
     onSignOut: () -> Unit,
     onOpenTastePicker: () -> Unit,
 ) {
@@ -110,6 +111,13 @@ fun AccountProfileSheet(
                     } else {
                         Text("Continue with Google")
                     }
+                }
+                OutlinedButton(
+                    onClick = onSignInWithBrowser,
+                    enabled = !accountState.isBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Sign in with Google (Browser)")
                 }
             } else {
                 val profile = accountState.tasteProfile

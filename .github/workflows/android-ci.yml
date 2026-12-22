@@ -67,7 +67,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/dont-listen-u-feel.apk
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/lets-vibe-update.apk
           cat > app/build/outputs/apk/debug/version.json <<'EOF'
-          {"appName":"Let's Vibe","versionCode":2,"versionName":"0.2.0","tagline":"We don't listen, we feel."}
+          {"appName":"Let's Vibe","versionCode":3,"versionName":"0.2.1","tagline":"We don't listen, we feel."}
           EOF
 
       - name: Upload APK artifact

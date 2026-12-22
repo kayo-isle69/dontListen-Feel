@@ -48,6 +48,7 @@ fun SettingsScreen(
     discoveredLocalFolders: List<String> = emptyList(),
     onOpenAccount: () -> Unit = {},
     onSignInWithGoogle: () -> Unit = {},
+    onSignInWithBrowser: () -> Unit = onSignInWithGoogle,
     onSignOut: () -> Unit = {},
     onClearTempCache: () -> Unit = {},
     onScanLocalMusic: () -> Unit = {},
@@ -104,8 +105,13 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(10.dp))
-                        Button(onClick = onSignInWithGoogle, enabled = !accountState.isBusy) {
-                            Text("Sign in with Google")
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = onSignInWithGoogle, enabled = !accountState.isBusy) {
+                                Text("Sign in with Google")
+                            }
+                            OutlinedButton(onClick = onSignInWithBrowser, enabled = !accountState.isBusy) {
+                                Text("Browser")
+                            }
                         }
                     }
                 }
