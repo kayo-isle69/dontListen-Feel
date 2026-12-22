@@ -44,10 +44,13 @@ jobs:
           gradle-version: "8.14.3"
 
       - name: Decode persistent signing keystore (if configured)
-        if: ${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 != '' }}
+        env:
+          ANDROID_SIGNING_KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 }}
         run: |
-          echo "${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 }}" | base64 --decode > "$RUNNER_TEMP/lets-vibe-signing.jks"
-          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/lets-vibe-signing.jks" >> "$GITHUB_ENV"
+          if [ -n "$ANDROID_SIGNING_KEYSTORE_B64" ]; then
+            echo "$ANDROID_SIGNING_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/lets-vibe-signing.jks"
+            echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/lets-vibe-signing.jks" >> "$GITHUB_ENV"
+          fi
 
       - name: Run JVM unit tests
         run: gradle testDebugUnitTest --stacktrace
